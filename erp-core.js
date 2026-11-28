@@ -1692,6 +1692,10 @@ function calcDocGrandTotal(m) {
 
 function recordDocumentHistory(modName) {
   const targetMod = typeof modName === "string" ? modName : currentModule;
+  // Capture the latest form values before archiving the active document.
+  if (targetMod === currentModule && $("companyName") && typeof syncStateFromInputs === "function") {
+    try { syncStateFromInputs(); } catch (e) { console.warn("Could not sync form before document archive:", e); }
+  }
   const m = moduleData[targetMod];
   if (!m || !m.number) return;
   if (!Array.isArray(managementData.docHistory)) managementData.docHistory = [];
@@ -1700,20 +1704,24 @@ function recordDocumentHistory(modName) {
   const date = m.date || m.payDate || getTodayIso();
   const party = m.clientName || m.supplierName || m.empName || m.from || m.payee || m.dept || "";
   const total = calcDocGrandTotal(m);
-  const existing = managementData.docHistory.find(d => d.module === targetMod && d.number.toLowerCase() === num.toLowerCase());
+  // Store a full independent snapshot, not just the document's summary fields.
+  const documentData = JSON.parse(JSON.stringify(m));
+  const existing = managementData.docHistory.find(d => d.module === targetMod && String(d.number || "").toLowerCase() === num.toLowerCase());
   if (existing) {
     existing.date = date;
     existing.party = party;
     existing.total = total;
+    existing.documentData = documentData;
     existing.updatedAt = Date.now();
   } else {
     managementData.docHistory.unshift({
-      id: "doc_" + Date.now(),
+      id: "doc_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
       module: targetMod,
       number: num,
       date,
       party,
       total,
+      documentData,
       updatedAt: Date.now()
     });
     if (managementData.docHistory.length > 250) managementData.docHistory.length = 250;
@@ -2264,11 +2272,14 @@ function restoreBackupFile(file) {
       const invCount = parsed.managementData && Array.isArray(parsed.managementData.inventory) ? parsed.managementData.inventory.length : 0;
       const accCount = parsed.managementData && Array.isArray(parsed.managementData.accounts) ? parsed.managementData.accounts.length : 0;
       const custCount = Array.isArray(parsed.customers) ? parsed.customers.length : 0;
+      const archivedDocCount = parsed.managementData && Array.isArray(parsed.managementData.docHistory)
+        ? parsed.managementData.docHistory.filter(d => d && d.documentData).length : 0;
       const bDate = parsed.date ? String(parsed.date).slice(0, 10) : "Unknown date";
       const ok = confirm(
         `Restore Backup Confirmation:\n` +
         `• Backup Date: ${bDate}\n` +
         `• Document Modules: ${modCount}\n` +
+        `• Saved Full Documents: ${archivedDocCount}\n` +
         `• Customers: ${custCount} | Inventory Items: ${invCount} | Accounts: ${accCount}\n\n` +
         `Current unsaved data will be replaced. Continue?`
       );
@@ -2457,6 +2468,10 @@ function showResetConfirmation({ title, message, requireText = false, confirmLab
 }
 
 function resetActiveDocument() {
+  // When the user starts a fresh document via Reset, archive the current one first.
+  if (currentModule !== "production" && moduleData[currentModule] && moduleData[currentModule].number) {
+    recordDocumentHistory(currentModule);
+  }
   if (currentModule === "production") {
     const job = getActiveProductionJob();
     if (!job) throw new Error("No active Job Card was found.");
