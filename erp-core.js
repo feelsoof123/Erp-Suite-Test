@@ -1724,9 +1724,75 @@ function recordDocumentHistory(modName) {
       documentData,
       updatedAt: Date.now()
     });
-    if (managementData.docHistory.length > 250) managementData.docHistory.length = 250;
+    if (managementData.docHistory.length > 2000) managementData.docHistory.length = 2000;
   }
   writeStorageState();
+  if (targetMod === "quotation" && typeof renderQuotationHistoryPanel === "function") renderQuotationHistoryPanel();
+}
+
+function renderQuotationHistoryPanel() {
+  if (currentModule !== "quotation") return;
+  const host = document.querySelector(".editor-panel") || document.querySelector("main") || document.body;
+  if (!host) return;
+  let panel = document.getElementById("erpQuotationHistoryPanel");
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "erpQuotationHistoryPanel";
+    panel.style.cssText = "margin:0 0 14px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;";
+    const heading = document.createElement("div");
+    heading.textContent = "Saved Quotations / Quotation History";
+    heading.style.cssText = "font-weight:800;font-size:13px;margin-bottom:8px;color:#0f172a;";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center;";
+    const select = document.createElement("select");
+    select.id = "erpQuotationHistorySelect";
+    select.style.cssText = "flex:1;min-width:220px;padding:9px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;";
+    const load = document.createElement("button");
+    load.type = "button";
+    load.textContent = "Load Selected Quotation";
+    load.style.cssText = "padding:9px 12px;border:0;border-radius:7px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;";
+    load.addEventListener("click", () => {
+      const entries = (Array.isArray(managementData.docHistory) ? managementData.docHistory : []).filter(d => d && d.module === "quotation" && d.documentData);
+      const entry = entries.find(d => d.id === select.value);
+      if (!entry) { alert("Please select a saved quotation first."); return; }
+      if (moduleData.quotation && moduleData.quotation.number && String(moduleData.quotation.number) !== String(entry.number)) {
+        if (!confirm("Load this saved quotation? Your currently open quotation will remain saved in history.")) return;
+      }
+      moduleData.quotation = JSON.parse(JSON.stringify(entry.documentData));
+      syncModuleInputsToState();
+      if (typeof renderItems === "function") renderItems();
+      if (typeof renderQuotationAttachmentsEditor === "function") renderQuotationAttachmentsEditor();
+      updatePreview();
+      writeStorageState();
+      alert("Quotation " + (entry.number || "") + " loaded successfully.");
+    });
+    row.append(select, load);
+    const note = document.createElement("div");
+    note.id = "erpQuotationHistoryCount";
+    note.style.cssText = "font-size:11px;color:#64748b;margin-top:7px;";
+    panel.append(heading, row, note);
+    host.insertBefore(panel, host.firstChild);
+  }
+  const select = document.getElementById("erpQuotationHistorySelect");
+  const note = document.getElementById("erpQuotationHistoryCount");
+  if (!select) return;
+  const previous = select.value;
+  const entries = (Array.isArray(managementData.docHistory) ? managementData.docHistory : [])
+    .filter(d => d && d.module === "quotation" && d.documentData)
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+  select.innerHTML = "";
+  if (!entries.length) {
+    const opt = document.createElement("option"); opt.value = ""; opt.textContent = "No saved quotations found in backup"; select.append(opt);
+  } else {
+    entries.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = [d.number || "Unnumbered", d.party || "No customer", d.date || "", "Rs. " + Number(d.total || 0).toLocaleString("en-PK")].filter(Boolean).join(" — ");
+      select.append(opt);
+    });
+    if (entries.some(d => d.id === previous)) select.value = previous;
+  }
+  if (note) note.textContent = entries.length + " full quotation(s) available. Select one and press Load.";
 }
 
 function checkDuplicateDocNumber() {
@@ -2164,6 +2230,9 @@ function saveData() {
     if ($("companyName")) {
       syncStateFromInputs();
       syncCompanyStateFromDom();
+    }
+    if (moduleData[currentModule] && moduleData[currentModule].number && currentModule !== "production") {
+      recordDocumentHistory(currentModule);
     }
     writeStorageState();
     const sc = (Number(localStorage.getItem(APP_CONFIG.saveCountKey)) || 0) + 1;
@@ -4271,6 +4340,7 @@ function initPage() {
     syncModuleInputsToState();
     renderItems();
     updatePreview();
+    renderQuotationHistoryPanel();
     bindEditorEvents();
   } else {
     bindBackupControls("dashBackupBtn", "dashRestoreBtn", "dashRestoreFile");
