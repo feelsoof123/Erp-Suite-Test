@@ -1730,6 +1730,42 @@ function recordDocumentHistory(modName) {
   if (targetMod === "quotation" && typeof renderQuotationHistoryPanel === "function") renderQuotationHistoryPanel();
 }
 
+function loadQuotationFromHistory(entryId) {
+  const entries = Array.isArray(managementData.docHistory) ? managementData.docHistory : [];
+  const entry = entries.find(d => d && d.module === "quotation" && d.documentData && String(d.id) === String(entryId));
+  if (!entry) {
+    alert("Saved quotation not found. Please restore a backup that contains full quotation records.");
+    return false;
+  }
+  try {
+    // Preserve the quotation currently being edited before switching to another one.
+    if (moduleData.quotation && moduleData.quotation.number && typeof syncStateFromInputs === "function") {
+      syncStateFromInputs();
+      recordDocumentHistory("quotation");
+    }
+    const snapshot = JSON.parse(JSON.stringify(entry.documentData));
+    if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.items)) {
+      throw new Error("This history entry does not contain a complete quotation.");
+    }
+    moduleData.quotation = snapshot;
+    syncModuleInputsToState();
+    if (typeof renderItems === "function") renderItems();
+    if (typeof renderQuotationAttachmentsEditor === "function") renderQuotationAttachmentsEditor();
+    if (typeof renderQuotationAttachmentsPreview === "function") renderQuotationAttachmentsPreview();
+    if (typeof updatePreview === "function") updatePreview();
+    writeStorageState();
+    const selector = document.getElementById("erpQuotationHistorySelect");
+    if (selector) selector.value = String(entry.id);
+    const status = document.getElementById("saveStatus");
+    if (status) status.textContent = "✓ Quotation " + (entry.number || "") + " opened for editing";
+    return true;
+  } catch (error) {
+    console.error("Could not open saved quotation:", error);
+    alert("Quotation could not be opened: " + (error && error.message ? error.message : "Unknown error"));
+    return false;
+  }
+}
+
 function renderQuotationHistoryPanel() {
   if (currentModule !== "quotation") return;
   const host = document.querySelector(".editor-panel") || document.querySelector("main") || document.body;
@@ -1749,23 +1785,10 @@ function renderQuotationHistoryPanel() {
     select.style.cssText = "flex:1;min-width:220px;padding:9px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;";
     const load = document.createElement("button");
     load.type = "button";
-    load.textContent = "Load Selected Quotation";
+    load.textContent = "Edit / Open Selected Quotation";
     load.style.cssText = "padding:9px 12px;border:0;border-radius:7px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;";
-    load.addEventListener("click", () => {
-      const entries = (Array.isArray(managementData.docHistory) ? managementData.docHistory : []).filter(d => d && d.module === "quotation" && d.documentData);
-      const entry = entries.find(d => d.id === select.value);
-      if (!entry) { alert("Please select a saved quotation first."); return; }
-      if (moduleData.quotation && moduleData.quotation.number && String(moduleData.quotation.number) !== String(entry.number)) {
-        if (!confirm("Load this saved quotation? Your currently open quotation will remain saved in history.")) return;
-      }
-      moduleData.quotation = JSON.parse(JSON.stringify(entry.documentData));
-      syncModuleInputsToState();
-      if (typeof renderItems === "function") renderItems();
-      if (typeof renderQuotationAttachmentsEditor === "function") renderQuotationAttachmentsEditor();
-      updatePreview();
-      writeStorageState();
-      alert("Quotation " + (entry.number || "") + " loaded successfully.");
-    });
+    load.addEventListener("click", () => loadQuotationFromHistory(select.value));
+    select.addEventListener("dblclick", () => loadQuotationFromHistory(select.value));
     row.append(select, load);
     const note = document.createElement("div");
     note.id = "erpQuotationHistoryCount";
