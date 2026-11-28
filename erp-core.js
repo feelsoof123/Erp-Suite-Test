@@ -2093,14 +2093,6 @@ function applyCompanyStateToDom() {
   $("signatureOn").checked = companyState.signatureOn ?? true;
 }
 
-function writeStorageState() {
-  const dataToSave = {
-    company: companyState,
-    customers,
-    suppliers,
-    moduleData,
-    managementData
-  };
 function openErpDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("No IndexedDB"));
@@ -2306,23 +2298,48 @@ function bindBackupControls(btnExportId, btnRestoreId, inputFileId) {
 }
 
 function handleImage(input, setter) {
-  const file = input.files[0];
+  const file = input && input.files && input.files[0];
   if (!file) return;
-  if (!file.type.startsWith("image/")) {
-    alert("Please select an image file.");
+
+  // Validate the selected file before reading it.
+  if (!file.type || !file.type.startsWith("image/")) {
+    alert("Please select a valid image file (PNG, JPG, WEBP, GIF, etc.).");
     input.value = "";
     return;
   }
-  if (file.size > 800 * 1024) {
-    alert("Please select an image under 800 KB.");
+  const maxImageSize = 5 * 1024 * 1024;
+  if (file.size > maxImageSize) {
+    alert("Image is too large. Please select an image under 5 MB.");
     input.value = "";
     return;
   }
+
   const reader = new FileReader();
   reader.onload = () => {
-    setter(reader.result);
-    updatePreview();
-    saveData();
+    if (typeof reader.result !== "string" || !reader.result.startsWith("data:image/")) {
+      alert("The selected image could not be read. Please try another image.");
+      input.value = "";
+      return;
+    }
+    try {
+      setter(reader.result);
+      updatePreview();
+      saveData();
+    } catch (error) {
+      console.error("Image upload failed:", error);
+      alert("Image could not be saved. Please try a smaller image.");
+    } finally {
+      // Allow selecting the same image again if needed.
+      input.value = "";
+    }
+  };
+  reader.onerror = () => {
+    console.error("Could not read selected image:", reader.error);
+    alert("Could not read this image. Please try another file.");
+    input.value = "";
+  };
+  reader.onabort = () => {
+    input.value = "";
   };
   reader.readAsDataURL(file);
 }
