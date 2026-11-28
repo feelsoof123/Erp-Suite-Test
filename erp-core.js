@@ -182,6 +182,52 @@ const moduleData = {
     discount: 0,
     tax: 0,
     terms: "1. This proforma invoice is valid for 20 days.\n2. Production will commence upon confirmation of wire transfer.\n3. Freight & customs duties as per trade terms."
+  },
+  // ===== SALARY SLIP MODULE =====
+  salary: {
+    number: "",
+    month: "",
+    payDate: "",
+    empName: "Muhammad Ali",
+    empId: "EMP-001",
+    designation: "Staff",
+    dept: "General",
+    doj: "",
+    bankAc: "",
+    basic: 30000,
+    hra: 0,
+    conveyance: 0,
+    medical: 0,
+    special: 0,
+    overtime: 0,
+    taxDeduct: 0,
+    eobi: 0,
+    pessi: 0,
+    advance: 0,
+    otherDeduct: 0,
+    payMethod: "Bank Transfer",
+    items: [],
+    discount: 0,
+    tax: 0,
+    terms: "This salary slip is a confidential document. Please retain for your records."
+  },
+  // ===== EXPENSE VOUCHER MODULE =====
+  expense: {
+    number: "",
+    date: "",
+    refNo: "",
+    status: "APPROVED",
+    empName: "Muhammad Usman",
+    empId: "EMP-004",
+    dept: "Admin",
+    costCenter: "Head Office",
+    payMethod: "Cash",
+    paidTo: "",
+    approvedBy: "",
+    items: [{ description: "Office Stationery & Supplies", unit: "Lot", unitQty: 1, itemQty: 1, calcMode: "manual", rate: 2500 }],
+    discount: 0,
+    tax: 0,
+    terms: "Expenses incurred for official business purposes. All receipts attached."
   }
 };
 
@@ -534,6 +580,41 @@ function syncModuleInputsToState() {
     if ($("proformaCustomerPhone")) $("proformaCustomerPhone").value = m.clientPhone || "";
     if ($("proformaCustomerAddress")) $("proformaCustomerAddress").value = m.clientAddress || "";
     if ($("proformaBankDetails")) $("proformaBankDetails").value = m.bankDetails || "";
+  } else if (currentModule === "salary") {
+    if ($("salarySlipNumber")) $("salarySlipNumber").value = m.number || "";
+    if ($("salaryMonth")) $("salaryMonth").value = m.month || "";
+    if ($("salaryPayDate")) $("salaryPayDate").value = m.payDate || new Date().toISOString().slice(0, 10);
+    if ($("salaryEmpName")) $("salaryEmpName").value = m.empName || "";
+    if ($("salaryEmpId")) $("salaryEmpId").value = m.empId || "";
+    if ($("salaryDesignation")) $("salaryDesignation").value = m.designation || "";
+    if ($("salaryDept")) $("salaryDept").value = m.dept || "";
+    if ($("salaryDoj")) $("salaryDoj").value = m.doj || "";
+    if ($("salaryBankAc")) $("salaryBankAc").value = m.bankAc || "";
+    if ($("salaryBasic")) $("salaryBasic").value = m.basic ?? 30000;
+    if ($("salaryHra")) $("salaryHra").value = m.hra || 0;
+    if ($("salaryConveyance")) $("salaryConveyance").value = m.conveyance || 0;
+    if ($("salaryMedical")) $("salaryMedical").value = m.medical || 0;
+    if ($("salarySpecial")) $("salarySpecial").value = m.special || 0;
+    if ($("salaryOvertime")) $("salaryOvertime").value = m.overtime || 0;
+    if ($("salaryTax")) $("salaryTax").value = m.taxDeduct || 0;
+    if ($("salaryEobi")) $("salaryEobi").value = m.eobi || 0;
+    if ($("salaryPessi")) $("salaryPessi").value = m.pessi || 0;
+    if ($("salaryAdvance")) $("salaryAdvance").value = m.advance || 0;
+    if ($("salaryOtherDeduct")) $("salaryOtherDeduct").value = m.otherDeduct || 0;
+    if ($("salaryPayMethod")) $("salaryPayMethod").value = m.payMethod || "Bank Transfer";
+    if ($("salaryNotes")) $("salaryNotes").value = m.terms || "";
+  } else if (currentModule === "expense") {
+    if ($("expVoucherNumber")) $("expVoucherNumber").value = m.number || "";
+    if ($("expDate")) $("expDate").value = m.date || new Date().toISOString().slice(0, 10);
+    if ($("expRefNo")) $("expRefNo").value = m.refNo || "";
+    if ($("expStatus")) $("expStatus").value = m.status || "APPROVED";
+    if ($("expEmpName")) $("expEmpName").value = m.empName || "";
+    if ($("expEmpId")) $("expEmpId").value = m.empId || "";
+    if ($("expDept")) $("expDept").value = m.dept || "";
+    if ($("expCostCenter")) $("expCostCenter").value = m.costCenter || "";
+    if ($("expPayMethod")) $("expPayMethod").value = m.payMethod || "Cash";
+    if ($("expPaidTo")) $("expPaidTo").value = m.paidTo || "";
+    if ($("expApprovedBy")) $("expApprovedBy").value = m.approvedBy || "";
   }
 
   if ($("discount")) $("discount").value = m.discount || 0;
@@ -614,6 +695,40 @@ function syncStateFromInputs() {
     m.clientPhone = $("proformaCustomerPhone").value;
     m.clientAddress = $("proformaCustomerAddress").value;
     m.bankDetails = $("proformaBankDetails").value;
+  } else if (currentModule === "salary") {
+    m.number = $("salarySlipNumber") ? $("salarySlipNumber").value : (m.number || "");
+    m.month = $("salaryMonth") ? $("salaryMonth").value : (m.month || "");
+    m.payDate = $("salaryPayDate") ? $("salaryPayDate").value : (m.payDate || "");
+    m.empName = $("salaryEmpName") ? $("salaryEmpName").value : (m.empName || "");
+    m.empId = $("salaryEmpId") ? $("salaryEmpId").value : (m.empId || "");
+    m.designation = $("salaryDesignation") ? $("salaryDesignation").value : (m.designation || "");
+    m.dept = $("salaryDept") ? $("salaryDept").value : (m.dept || "");
+    m.doj = $("salaryDoj") ? $("salaryDoj").value : (m.doj || "");
+    m.bankAc = $("salaryBankAc") ? $("salaryBankAc").value : (m.bankAc || "");
+    m.basic = Math.max(0, Number($("salaryBasic") ? $("salaryBasic").value : 0) || 0);
+    m.hra = Math.max(0, Number($("salaryHra") ? $("salaryHra").value : 0) || 0);
+    m.conveyance = Math.max(0, Number($("salaryConveyance") ? $("salaryConveyance").value : 0) || 0);
+    m.medical = Math.max(0, Number($("salaryMedical") ? $("salaryMedical").value : 0) || 0);
+    m.special = Math.max(0, Number($("salarySpecial") ? $("salarySpecial").value : 0) || 0);
+    m.overtime = Math.max(0, Number($("salaryOvertime") ? $("salaryOvertime").value : 0) || 0);
+    m.taxDeduct = Math.max(0, Number($("salaryTax") ? $("salaryTax").value : 0) || 0);
+    m.eobi = Math.max(0, Number($("salaryEobi") ? $("salaryEobi").value : 0) || 0);
+    m.pessi = Math.max(0, Number($("salaryPessi") ? $("salaryPessi").value : 0) || 0);
+    m.advance = Math.max(0, Number($("salaryAdvance") ? $("salaryAdvance").value : 0) || 0);
+    m.otherDeduct = Math.max(0, Number($("salaryOtherDeduct") ? $("salaryOtherDeduct").value : 0) || 0);
+    m.payMethod = $("salaryPayMethod") ? $("salaryPayMethod").value : (m.payMethod || "Bank Transfer");
+  } else if (currentModule === "expense") {
+    m.number = $("expVoucherNumber") ? $("expVoucherNumber").value : (m.number || "");
+    m.date = $("expDate") ? $("expDate").value : (m.date || "");
+    m.refNo = $("expRefNo") ? $("expRefNo").value : (m.refNo || "");
+    m.status = $("expStatus") ? $("expStatus").value : (m.status || "APPROVED");
+    m.empName = $("expEmpName") ? $("expEmpName").value : (m.empName || "");
+    m.empId = $("expEmpId") ? $("expEmpId").value : (m.empId || "");
+    m.dept = $("expDept") ? $("expDept").value : (m.dept || "");
+    m.costCenter = $("expCostCenter") ? $("expCostCenter").value : (m.costCenter || "");
+    m.payMethod = $("expPayMethod") ? $("expPayMethod").value : (m.payMethod || "Cash");
+    m.paidTo = $("expPaidTo") ? $("expPaidTo").value : (m.paidTo || "");
+    m.approvedBy = $("expApprovedBy") ? $("expApprovedBy").value : (m.approvedBy || "");
   }
 
   if ($("discount")) m.discount = Number($("discount").value) || 0;
