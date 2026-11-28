@@ -3819,14 +3819,17 @@ function injectEnterpriseShell() {
     const installBtn = document.createElement("button");
     installBtn.type = "button";
     installBtn.id = "erpInstallBtn";
-    installBtn.className = "erp-shell-btn erp-install-btn hidden";
+    installBtn.className = "erp-shell-btn erp-install-btn";
     installBtn.innerHTML = "📲 Install App";
     installBtn.onclick = async () => {
-      if (!deferredInstallPrompt) return;
+      if (!deferredInstallPrompt) {
+        alert("App install ke liye Chrome/Edge ka menu (⋮) kholen aur 'Install app' ya 'Install this site as an app' select karein. Agar option na aaye to website HTTPS par kholen aur browser update/reload karein.");
+        return;
+      }
       deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
+      const choice = await deferredInstallPrompt.userChoice;
       deferredInstallPrompt = null;
-      installBtn.classList.add("hidden");
+      if (choice && choice.outcome === "accepted") installBtn.classList.add("hidden");
     };
 
     rightBar.prepend(installBtn);
@@ -3989,6 +3992,10 @@ function registerPwaShell() {
     e.preventDefault();
     deferredInstallPrompt = e;
     if ($("erpInstallBtn")) $("erpInstallBtn").classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if ($("erpInstallBtn")) $("erpInstallBtn").classList.add("hidden");
   });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
