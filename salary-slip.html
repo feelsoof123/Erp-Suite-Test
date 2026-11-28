@@ -24,90 +24,6 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23174a83'/%3E%3Cpath d='M28 24h44v14H28zm0 20h44v8H28zm0 15h28v8H28z' fill='%23ffffff'/%3E%3Ccircle cx='70' cy='67' r='14' fill='%23059669'/%3E%3Cpath d='M64 67l4 4 8-8' stroke='%23ffffff' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="erp-style.css">
-<style>
-  /* ===== SALARY SLIP SPECIFIC STYLES ===== */
-  .salary-info-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 20px;
-    margin: 10px 0 14px;
-    font-size: 11.5px;
-  }
-  .salary-info-grid .info-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 4px 8px;
-    background: #f8fafc;
-    border-radius: 4px;
-    border: 1px solid #e2e8f0;
-  }
-  .salary-info-grid .info-row span:first-child {
-    color: #64748b;
-    font-weight: 600;
-    font-size: 10.5px;
-  }
-  .salary-info-grid .info-row span:last-child {
-    color: #0f172a;
-    font-weight: 700;
-  }
-  .salary-two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 6px;
-    overflow: hidden;
-    margin: 10px 0;
-    font-size: 11.5px;
-  }
-  .salary-col-header {
-    background: var(--primary);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.8px;
-    padding: 7px 12px;
-    text-transform: uppercase;
-  }
-  .salary-col-header.deduct { background: #dc2626; }
-  .salary-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 5px 12px;
-    border-top: 1px solid #e2e8f0;
-  }
-  .salary-row:nth-child(even) { background: #f8fafc; }
-  .salary-col-total {
-    display: flex;
-    justify-content: space-between;
-    padding: 7px 12px;
-    border-top: 2px solid #cbd5e1;
-    font-weight: 800;
-    font-size: 12px;
-    background: #f1f5f9;
-  }
-  .net-pay-box {
-    background: var(--primary);
-    color: #fff;
-    border-radius: 6px;
-    padding: 12px 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 12px;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .net-pay-box .label { font-size: 13px; font-weight: 700; opacity: 0.9; }
-  .net-pay-box .amount { font-size: 20px; font-weight: 900; letter-spacing: -0.5px; }
-  .net-pay-box .words { font-size: 10px; opacity: 0.75; margin-top: 2px; }
-  .slip-divider { border: none; border-top: 2px dashed #cbd5e1; margin: 16px 0; }
-  @media print {
-    .salary-two-col { break-inside: avoid; page-break-inside: avoid; }
-    .net-pay-box { break-inside: avoid; page-break-inside: avoid; }
-  }
-</style>
 </head>
 <body>
 <header class="app-header">
@@ -117,7 +33,7 @@
   </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
     <a href="index.html" class="github-badge-link" title="Back to Main Dashboard">🏠 Dashboard</a>
-    <a href="https://github.com/feelsoof123" target="_blank" rel="noopener noreferrer" class="github-badge-link" title="Visit feelsoof123 on GitHub">
+    <a href="https://github.com/feelsoof123" target="_blank" rel="noopener noreferrer" class="github-badge-link">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       <span>feelsoof123</span>
     </a>
@@ -133,7 +49,6 @@
 <div class="layout view-editor" id="mainLayout">
   <aside class="editor">
 
-    <!-- COMPANY MASTER -->
     <section class="panel">
       <h3>
         <span>Company Master Profile</span>
@@ -155,10 +70,8 @@
       <input type="color" id="brandColor" value="#174a83">
     </section>
 
-    <!-- SALARY SLIP DETAILS -->
     <section class="panel module-panel" id="panel-salary">
       <h3><span>Salary Slip Details</span></h3>
-
       <label>Slip Number</label>
       <input id="salarySlipNumber" placeholder="e.g. SAL-001">
       <div style="display:flex;gap:10px;">
@@ -167,8 +80,7 @@
       </div>
 
       <hr style="margin:14px 0;border:0;border-top:1px solid #e2e8f0;">
-      <label style="font-size:12px;font-weight:800;color:var(--primary);letter-spacing:0.5px;">👤 EMPLOYEE INFORMATION</label>
-
+      <label style="font-size:12px;font-weight:800;color:var(--primary);">👤 EMPLOYEE INFORMATION</label>
       <label>Employee Name</label>
       <input id="salaryEmpName" placeholder="Muhammad Ali / Employee Full Name">
       <label>Employee ID / Code</label>
@@ -183,8 +95,7 @@
       <input id="salaryBankAc" placeholder="Meezan Bank — PK00MEZN...">
 
       <hr style="margin:14px 0;border:0;border-top:1px solid #e2e8f0;">
-      <label style="font-size:12px;font-weight:800;color:var(--success);letter-spacing:0.5px;">💰 EARNINGS</label>
-
+      <label style="font-size:12px;font-weight:800;color:var(--success);">💰 EARNINGS</label>
       <label>Basic Salary (Rs.)</label>
       <input id="salaryBasic" type="number" min="0" step="any" value="30000">
       <label>House Rent Allowance — HRA (Rs.)</label>
@@ -199,10 +110,9 @@
       <input id="salaryOvertime" type="number" min="0" step="any" value="0">
 
       <hr style="margin:14px 0;border:0;border-top:1px solid #e2e8f0;">
-      <label style="font-size:12px;font-weight:800;color:#dc2626;letter-spacing:0.5px;">➖ DEDUCTIONS</label>
-
+      <label style="font-size:12px;font-weight:800;color:#dc2626;">➖ DEDUCTIONS</label>
       <label>Income Tax / WHT Deduction (Rs.)</label>
-      <input id="salaryTax" type="number" min="0" step="any" value="0">
+      <input id="salaryTaxD" type="number" min="0" step="any" value="0">
       <label>EOBI (Rs.)</label>
       <input id="salaryEobi" type="number" min="0" step="any" value="0">
       <label>PESSI / Social Security (Rs.)</label>
@@ -224,7 +134,6 @@
       <textarea id="salaryNotes" placeholder="e.g. Salary for November 2026 — includes Eid bonus"></textarea>
     </section>
 
-    <!-- STAMP & SIGNATURE -->
     <section class="panel">
       <h3>Official Stamp &amp; Signature</h3>
       <label>Upload Official Stamp</label>
@@ -235,7 +144,6 @@
       <label><input type="checkbox" id="signatureOn" checked> Show Signature</label>
     </section>
 
-    <!-- WATERMARK -->
     <section class="panel">
       <h3>Watermark Settings</h3>
       <label><input type="checkbox" id="watermarkOn" checked> Show Watermark</label>
@@ -260,7 +168,6 @@
       <input type="range" id="watermarkOpacity" min="1" max="30" value="7">
     </section>
 
-    <!-- BACKUP -->
     <section class="panel">
       <h3>Suite Backups &amp; Resets</h3>
       <button type="button" id="backupBtn">Download Complete ERP Backup</button>
@@ -272,7 +179,6 @@
     </section>
   </aside>
 
-  <!-- PREVIEW AREA -->
   <main class="preview-area">
     <div class="preview-tools">
       <div>
@@ -292,8 +198,6 @@
           <div id="watermarkTextPreview"></div>
         </div>
         <div class="paper-content">
-
-          <!-- HEADER -->
           <div class="doc-header">
             <div class="brand-group">
               <img id="previewLogo" alt="Logo">
@@ -306,7 +210,6 @@
             </div>
           </div>
 
-          <!-- EMPLOYEE INFO -->
           <div class="client-section">
             <div class="client-card">
               <h4 id="pClientHeader">Employee Details</h4>
@@ -316,16 +219,13 @@
             </div>
           </div>
 
-          <!-- EARNINGS & DEDUCTIONS TABLE -->
           <table>
             <thead id="previewTableHead"></thead>
             <tbody id="previewItems"></tbody>
           </table>
 
-          <!-- NET PAY BOX (pExtraInfoBox used) -->
           <div id="pExtraInfoBox"></div>
 
-          <!-- TERMS / REMARKS -->
           <div class="bottom-grid">
             <div class="terms-box">
               <h4 id="pTermsTitle">Remarks &amp; Payment Info</h4>
@@ -334,15 +234,15 @@
             <div class="totals-box" id="pTotalsContainer">
               <div><span>Gross Earnings</span><b id="pSubtotal">Rs. 0.00</b></div>
               <div><span>Total Deductions</span><b id="pDiscount">Rs. 0.00</b></div>
+              <div><span>Tax</span><b id="pTax">Rs. 0.00</b></div>
               <div class="grand"><span>Net Pay</span><b id="pGrandTotal">Rs. 0.00</b></div>
-              <div id="pInvoiceBalanceRows" class="hidden">
+              <div id="pInvoiceBalanceRows">
                 <div><span>Payment Mode</span><b id="pAmountPaid">-</b></div>
                 <div><span>Bank / A/C</span><b id="pBalanceDue">-</b></div>
               </div>
             </div>
           </div>
 
-          <!-- SIGNATURE -->
           <div class="signatures">
             <div class="sign-block" id="stampBlock">
               <div class="sign-img-container"><img id="pStamp" alt="Stamp"></div>
@@ -354,7 +254,6 @@
             </div>
           </div>
 
-          <!-- FOOTER -->
           <div class="doc-footer">
             <div class="footer-contact-row">
               <div class="footer-item" id="fAddrWrap"><span class="icon">📍</span><span id="pAddress"></span></div>
@@ -367,14 +266,12 @@
               <span id="pDocBottomType">Confidential — Employee Copy</span>
             </div>
           </div>
-
         </div>
       </div>
     </div>
   </main>
 </div>
 
-<!-- ABOUT SECTION -->
 <section id="aboutSection" class="about hidden">
   <div class="developer-card">
     <div class="developer-top">
@@ -390,7 +287,7 @@
       <div class="developer-info"><span>Contact Number 2</span><strong>03111855512</strong></div>
       <div class="developer-info"><span>WhatsApp</span><strong>03111855512</strong></div>
       <div class="developer-info"><span>JazzCash Payment</span><strong>03000210419</strong></div>
-      <div class="developer-note">Thank you for using this Enterprise Business ERP Suite. Designed for speed, precision, and professional commercial compliance.</div>
+      <div class="developer-note">Thank you for using this Enterprise Business ERP Suite.</div>
       <div class="developer-copyright">© 2026 Shaiekh Fielsouf Ansari. All Rights Reserved.</div>
     </div>
     <button type="button" onclick="hideAbout()" class="back-button">Back to Document Suite</button>
