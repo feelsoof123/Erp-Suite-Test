@@ -12,6 +12,19 @@ const APP_CONFIG = {
 
 let recycleBin = [];
 let deferredInstallPrompt = null;
+// Capture the install event as early as possible; registering it only after DOMContentLoaded
+// can miss the browser event on some devices.
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const button = document.getElementById("erpInstallBtn");
+  if (button) button.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const button = document.getElementById("erpInstallBtn");
+  if (button) button.classList.add("hidden");
+});
 
 // Active page module is set via window.ACTIVE_MODULE (e.g., "quotation", "invoice", etc.)
 const currentModule = window.ACTIVE_MODULE || "quotation";
@@ -4006,17 +4019,8 @@ function injectEnterpriseShell() {
 }
 
 function registerPwaShell() {
-  window.addEventListener("beforeinstallprompt", e => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    if ($("erpInstallBtn")) $("erpInstallBtn").classList.remove("hidden");
-  });
-  window.addEventListener("appinstalled", () => {
-    deferredInstallPrompt = null;
-    if ($("erpInstallBtn")) $("erpInstallBtn").classList.add("hidden");
-  });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA service worker registration failed:", error));
   }
 }
 
@@ -4289,21 +4293,40 @@ async function handlePdfCorrectionUpload(event) {
   }
 }
 function importErpGeneratedPdf() {
-  const snapshot = window.erpPendingPdfSnapshot; if (!snapshot) return;
-  if (!ERP_MODULE_PAGES[snapshot.module]) return;
-  // Keep the workflow module-local: a quotation PDF must be opened from Quotation, etc.
+  const snapshot = window.erpPendingPdfSnapshot;
+  if (!snapshot || !ERP_MODULE_PAGES[snapshot.module]) return;
+  // Automatically open the correct document module. The editable snapshot travels
+  // with this tab only; the PDF itself remains the permanent backup after resets.
   if (snapshot.module !== currentModule) {
-    $("pdfCorrectStatus").textContent = `Yeh PDF ${snapshot.module} module ki hai. Isay edit karne ke liye pehle usi module ko kholein, phir PDF upload karein.`;
+    try {
+      sessionStorage.setItem("erpSuitePendingEditablePdf", JSON.stringify(snapshot));
+      $("pdfCorrectStatus").textContent = `PDF ${snapshot.module} module ki hai. Uska editor khola ja raha hai…`;
+      location.href = ERP_MODULE_PAGES[snapshot.module] + "?editPdf=1";
+    } catch (error) {
+      $("pdfCorrectStatus").textContent = "Is tab mein PDF transfer nahi ho saki. Browser session storage allow karein aur dobara try karein.";
+    }
     return;
   }
   applyErpPdfSnapshot(snapshot);
-  $("pdfCorrectStatus").textContent = "Editable form restore ho gaya. Ab fields ko edit karein aur Print / Save PDF se corrected PDF download karein.";
+  window.erpPendingPdfSnapshot = null;
+  $("pdfCorrectStatus").textContent = "Editable form restore ho gaya. Ab fields edit karein aur Print / Save PDF se nayi PDF download karein.";
   $("erpPdfCorrector").style.display = "none";
 }
 function restorePendingErpPdf() {
-  // Kept as a no-op for compatibility with pages cached by older deployments.
-  // Import now happens directly in the matching module, without browser storage.
-  try { sessionStorage.removeItem("erpSuitePendingEditablePdf"); } catch (_) {}
+  try {
+    const raw = sessionStorage.getItem("erpSuitePendingEditablePdf");
+    if (!raw) return;
+    sessionStorage.removeItem("erpSuitePendingEditablePdf");
+    const snapshot = JSON.parse(raw);
+    if (!snapshot || snapshot.schema !== ERP_PDF_SCHEMA || snapshot.module !== currentModule || !Array.isArray(snapshot.fields)) return;
+    applyErpPdfSnapshot(snapshot);
+    const status = $("pdfCorrectStatus");
+    if (status) status.textContent = "PDF se editable document restore ho gaya. Ab edit karke Save PDF karein.";
+    const modal = $("erpPdfCorrector");
+    if (modal) modal.style.display = "none";
+  } catch (error) {
+    console.warn("Could not restore editable PDF:", error);
+  }
 }
 // Replace browser print dialog with ERP-tagged PDF generation so future PDFs are verifiable.
 document.addEventListener("click", event => {
