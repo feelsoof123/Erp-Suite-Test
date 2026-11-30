@@ -4242,6 +4242,9 @@ function applyErpPdfSnapshot(snapshot) {
   if (typeof writeStorageState === "function") writeStorageState();
 }
 function installPdfCorrectionTool() {
+  // PDF correction is available only inside document modules, never on the dashboard.
+  // Factory Reset clears ERP records, but must not affect the marker embedded in an exported PDF.
+  if (currentModule === "dashboard" || !$("companyName")) return;
   if ($("erpPdfCorrector")) return;
   const launcher = document.createElement("button");
   launcher.id = "erpPdfCorrectorLauncher"; launcher.type = "button";
@@ -4287,26 +4290,20 @@ async function handlePdfCorrectionUpload(event) {
 }
 function importErpGeneratedPdf() {
   const snapshot = window.erpPendingPdfSnapshot; if (!snapshot) return;
-  const targetPage = ERP_MODULE_PAGES[snapshot.module]; if (!targetPage) return;
+  if (!ERP_MODULE_PAGES[snapshot.module]) return;
+  // Keep the workflow module-local: a quotation PDF must be opened from Quotation, etc.
   if (snapshot.module !== currentModule) {
-    sessionStorage.setItem("erpSuitePendingEditablePdf", JSON.stringify(snapshot));
-    window.location.href = targetPage;
+    $("pdfCorrectStatus").textContent = `Yeh PDF ${snapshot.module} module ki hai. Isay edit karne ke liye pehle usi module ko kholein, phir PDF upload karein.`;
     return;
   }
   applyErpPdfSnapshot(snapshot);
-  $("pdfCorrectStatus").textContent = "Editable form restore ho gaya. Ab left-side fields edit karein aur Print / Save PDF se corrected PDF download karein.";
+  $("pdfCorrectStatus").textContent = "Editable form restore ho gaya. Ab fields ko edit karein aur Print / Save PDF se corrected PDF download karein.";
   $("erpPdfCorrector").style.display = "none";
 }
 function restorePendingErpPdf() {
-  let raw = null;
-  try { raw = sessionStorage.getItem("erpSuitePendingEditablePdf"); } catch (_) {}
-  if (!raw) return;
-  try {
-    const snapshot = JSON.parse(raw); sessionStorage.removeItem("erpSuitePendingEditablePdf");
-    if (snapshot && snapshot.schema === ERP_PDF_SCHEMA && snapshot.module === currentModule) {
-      setTimeout(() => applyErpPdfSnapshot(snapshot), 250);
-    }
-  } catch (_) { try { sessionStorage.removeItem("erpSuitePendingEditablePdf"); } catch (e) {} }
+  // Kept as a no-op for compatibility with pages cached by older deployments.
+  // Import now happens directly in the matching module, without browser storage.
+  try { sessionStorage.removeItem("erpSuitePendingEditablePdf"); } catch (_) {}
 }
 // Replace browser print dialog with ERP-tagged PDF generation so future PDFs are verifiable.
 document.addEventListener("click", event => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "erp-suite-offline-v1";
+const CACHE_NAME = "erp-suite-offline-v2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
