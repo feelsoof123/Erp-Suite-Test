@@ -12,18 +12,28 @@ const APP_CONFIG = {
 
 let recycleBin = [];
 let deferredInstallPrompt = null;
-// Capture the install event as early as possible; registering it only after DOMContentLoaded
-// can miss the browser event on some devices.
+let erpAppInstalled = false;
+// Capture Chrome/Edge's install event immediately. It may fire before the
+// navigation shell (and its Install button) has been created.
 window.addEventListener("beforeinstallprompt", event => {
   event.preventDefault();
   deferredInstallPrompt = event;
   const button = document.getElementById("erpInstallBtn");
-  if (button) button.classList.remove("hidden");
+  if (button) {
+    button.disabled = false;
+    button.title = "Install ERP Suite";
+    button.textContent = "📲 Install App";
+  }
 });
 window.addEventListener("appinstalled", () => {
+  erpAppInstalled = true;
   deferredInstallPrompt = null;
   const button = document.getElementById("erpInstallBtn");
-  if (button) button.classList.add("hidden");
+  if (button) {
+    button.textContent = "✓ App Installed";
+    button.disabled = true;
+    button.title = "ERP Suite is installed";
+  }
 });
 
 // Active page module is set via window.ACTIVE_MODULE (e.g., "quotation", "invoice", etc.)
@@ -3866,16 +3876,45 @@ function injectEnterpriseShell() {
     installBtn.type = "button";
     installBtn.id = "erpInstallBtn";
     installBtn.className = "erp-shell-btn erp-install-btn";
-    installBtn.innerHTML = "📲 Install App";
+    installBtn.innerHTML = erpAppInstalled ? "✓ App Installed" : "📲 Install App";
+    installBtn.disabled = erpAppInstalled;
     installBtn.onclick = async () => {
-      if (!deferredInstallPrompt) {
-        alert("App install ke liye Chrome/Edge ka menu (⋮) kholen aur 'Install app' ya 'Install this site as an app' select karein. Agar option na aaye to website HTTPS par kholen aur browser update/reload karein.");
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
+        erpAppInstalled = true;
+        installBtn.textContent = "✓ App Installed";
+        installBtn.disabled = true;
         return;
       }
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
+      if (!window.isSecureContext || !(location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+        alert("Install App chalane ke liye ERP Suite ko HTTPS website par kholen. ZIP file ko extract karke index.html par double-click karne se browser app install nahi kar sakta. GitHub Pages ya kisi HTTPS hosting par publish karein.");
+        return;
+      }
+      if (!deferredInstallPrompt) {
+        const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const isChromium = /Chrome|Edg|Brave/i.test(navigator.userAgent);
+        const steps = isAppleMobile
+          ? "Safari mein Share button dabayein, phir 'Add to Home Screen' chunein."
+          : isChromium
+            ? "Chrome/Edge ke address bar ke paas Install icon dekhein, ya menu (⋮) > 'Install ERP Suite' / 'Install app' chunein. Agar option nahi hai to page reload karein aur Service Worker/manifest errors check karein."
+            : "Chrome ya Edge ke latest version mein HTTPS website kholen, phir browser menu mein 'Install app' chunein.";
+        alert("Browser ne abhi native install prompt available nahi kiya.\n\n" + steps);
+        return;
+      }
+      const promptEvent = deferredInstallPrompt;
       deferredInstallPrompt = null;
-      if (choice && choice.outcome === "accepted") installBtn.classList.add("hidden");
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          installBtn.textContent = "✓ App Installed";
+          installBtn.disabled = true;
+        } else {
+          installBtn.textContent = "📲 Install App";
+        }
+      } catch (error) {
+        console.error("ERP install prompt failed:", error);
+        alert("Install prompt open nahi ho saka. Browser menu (⋮) > Install app try karein. Agar option nahi hai to HTTPS, manifest aur Service Worker status check karein.");
+      }
     };
 
     rightBar.prepend(installBtn);

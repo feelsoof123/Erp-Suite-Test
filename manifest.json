@@ -27,5 +27,7 @@
       "type": "image/png",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "./",
+  "prefer_related_applications": false
 }
