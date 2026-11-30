@@ -86,13 +86,13 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "index.html",
     "revision": null
   }, {
-    "url": "index.es-CC9s1Zy-.js",
-    "revision": null
-  }, {
-    "url": "index-tO0u5BUo.js",
+    "url": "index.es-DPEMuCbo.js",
     "revision": null
   }, {
     "url": "index-CTNUFXv9.css",
+    "revision": null
+  }, {
+    "url": "index-BYWeakzS.js",
     "revision": null
   }, {
     "url": "icon-512.png",
@@ -101,7 +101,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "icon-192.png",
     "revision": null
   }, {
-    "url": "html2canvas-D9Tvr5tg.js",
+    "url": "html2canvas-QvOzqC_f.js",
     "revision": null
   }, {
     "url": "favicon.png",
