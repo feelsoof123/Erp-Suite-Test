@@ -203,10 +203,17 @@ https://feelsoof123.github.io/Erp-Suite-/
 
 ## 🔐 Data Privacy & Security
 
-- **Zero Server Communication** — All data stays in your browser's `localStorage`
-- **No Analytics, No Trackers** — Pure static HTML, no external requests
-- **Backup / Restore** — Export your data as a JSON backup file anytime
-- **Share Link** — Encode your document state in URL for one-click sharing
+- **Browser Storage** — ERP records remain stored in your browser (localStorage / IndexedDB)
+- **No Analytics, No Trackers** — The ERP does not send business records to an application server
+- **PDF Correction Workspace** — Upload an existing PDF, cover incorrect text with a white overlay, add corrected text, and download a new PDF
+- **Original PDF Preserved** — Corrections are added as a new PDF layer; the uploaded source file is not overwritten
+
+### PDF correction notes
+
+- The PDF correction tool is available from the floating **PDF Corrector** button on the dashboard and module pages.
+- Choose the page number, left/top position (percentage), font size, cover width, and corrected text. You can add multiple corrections before downloading.
+- The PDF editing library is loaded from jsDelivr the first time the tool is used, so an internet connection is required to use PDF correction.
+- This is an overlay editor, not full PDF text reflow: it does not reconstruct the original ERP form fields or automatically detect the incorrect text. Position and cover width must be set manually. Standard built-in PDF fonts are intended for Latin text (for example, English / Roman Urdu).
 
 ---
 
@@ -236,3 +243,7 @@ Creator & Owner
 **🌐 [Live Demo](https://feelsoof123.github.io/Erp-Suite-/) · 👤 [GitHub Profile](https://github.com/feelsoof123)**
 
 </div>
+
+## ERP-native editable PDF workflow
+
+Use each module's **Print / Save PDF** button to generate an ERP-tagged PDF. The PDF contains a private document marker and the editable module form snapshot in its metadata. The **Edit ERP PDF** tool accepts only PDFs carrying that marker; unrelated PDFs are rejected. Import restores the source module's editable form data (including repeating document line items), so corrections are made in the original ERP fields and a fresh PDF is generated. PDFs made by older releases before this metadata workflow was introduced are not verifiable and must be regenerated using the updated site's Print / Save PDF button.
