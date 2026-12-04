@@ -4692,6 +4692,104 @@ document.addEventListener("click", event => {
   generateErpNativePdf();
 }, true);
 
+function closePrintPreviewModal() {
+  const modal = $("erpPrintPreviewModal");
+  if (modal) modal.remove();
+}
+
+function openPrintPreviewModal() {
+  if ($("companyName") && typeof syncStateFromInputs === "function") {
+    syncStateFromInputs();
+    if (typeof updatePreview === "function") updatePreview();
+  }
+  const source = document.getElementById("paper") || document.querySelector("main") || document.querySelector(".container");
+  if (!source) {
+    showErpToast("Is page par preview ke liye document nahi mila.", "warn");
+    return;
+  }
+
+  closePrintPreviewModal();
+
+  const clone = source.cloneNode(true);
+  clone.removeAttribute("id");
+  clone.querySelectorAll(".no-print, .no-print-mgmt, button, .preview-tools, #erpDupDocWarn").forEach(el => {
+    if (el.closest(".paper") && el.tagName === "BUTTON") el.remove();
+    else if (el.classList.contains("no-print") || el.classList.contains("no-print-mgmt") || el.classList.contains("preview-tools") || el.id === "erpDupDocWarn") el.remove();
+  });
+
+  const modal = document.createElement("div");
+  modal.id = "erpPrintPreviewModal";
+  modal.className = "erp-pp-overlay no-print";
+  modal.innerHTML = `
+    <div class="erp-pp-bar">
+      <div class="erp-pp-title">
+        <strong>👁️ Print Preview (A4)</strong>
+        <span>${safeText(document.title || "Document")}</span>
+      </div>
+      <div class="erp-pp-actions">
+        <div class="erp-pp-zoom-group">
+          <button type="button" class="erp-pp-btn" data-pp-zoom="0.75">75%</button>
+          <button type="button" class="erp-pp-btn active" data-pp-zoom="1">100%</button>
+          <button type="button" class="erp-pp-btn" data-pp-zoom="1.2">120%</button>
+        </div>
+        <button type="button" class="erp-pp-btn primary" id="erpPpBrowserPrint">🖨️ Print Now</button>
+        <button type="button" class="erp-pp-btn success" id="erpPpDownloadPdf">📄 Save Editable PDF</button>
+        <button type="button" class="erp-pp-btn danger" id="erpPpClose">✕ Close</button>
+      </div>
+    </div>
+    <div class="erp-pp-stage" id="erpPpStage">
+      <div class="erp-pp-sheet" id="erpPpSheet"></div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+  const sheet = $("erpPpSheet");
+  sheet.appendChild(clone);
+
+  modal.querySelectorAll("[data-pp-zoom]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      modal.querySelectorAll("[data-pp-zoom]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const z = btn.getAttribute("data-pp-zoom") || "1";
+      sheet.style.transform = `scale(${z})`;
+      sheet.style.transformOrigin = "top center";
+    });
+  });
+
+  $("erpPpClose").addEventListener("click", closePrintPreviewModal);
+  $("erpPpStage").addEventListener("click", e => {
+    if (e.target === $("erpPpStage")) closePrintPreviewModal();
+  });
+  $("erpPpBrowserPrint").addEventListener("click", () => {
+    closePrintPreviewModal();
+    if ($("companyName") && typeof recordDocumentHistory === "function") recordDocumentHistory(currentModule);
+    setTimeout(() => window.print(), 80);
+  });
+  $("erpPpDownloadPdf").addEventListener("click", () => {
+    closePrintPreviewModal();
+    generateErpNativePdf();
+  });
+}
+
+function installPrintPreviewTool() {
+  document.querySelectorAll(".print-btn").forEach(btn => {
+    if (btn.previousElementSibling && btn.previousElementSibling.classList.contains("erp-preview-btn")) return;
+    const pBtn = document.createElement("button");
+    pBtn.type = "button";
+    pBtn.className = "erp-preview-btn";
+    pBtn.innerHTML = "<span>👁️</span> Print Preview";
+    pBtn.title = "Print karne se pehle poora A4 page preview dekhein";
+    pBtn.addEventListener("click", openPrintPreviewModal);
+    btn.parentNode.insertBefore(pBtn, btn);
+  });
+  if (!document.body.dataset.ppEscBound) {
+    document.body.dataset.ppEscBound = "1";
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") closePrintPreviewModal();
+    });
+  }
+}
+
 function initPage() {
   bindResetControls();
   loadData();
@@ -4715,10 +4813,15 @@ function initPage() {
   }
   window.addEventListener("beforeprint", () => { if ($("companyName")) recordDocumentHistory(); });
   injectEnterpriseShell();
+  installPrintPreviewTool();
   installPdfCorrectionTool();
   restorePendingErpPdf();
   registerPwaShell();
   hydrateFromIndexedDb();
 }
 
-document.addEventListener("DOMContentLoaded", initPage);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initPage);
+} else {
+  initPage();
+}

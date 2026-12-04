@@ -1617,12 +1617,95 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   .dash-hero h1 { font-size: 20px; }
 }
 
+/* PRINT PREVIEW BUTTON & FULLSCREEN MODAL */
+.erp-preview-btn {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #334155;
+  padding: 9px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  margin: 0;
+}
+.erp-preview-btn:hover { background: #1e293b; }
+
+.erp-pp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(15, 23, 42, 0.92);
+  display: flex;
+  flex-direction: column;
+}
+.erp-pp-bar {
+  background: #0f172a;
+  color: #f8fafc;
+  border-bottom: 1px solid #334155;
+  padding: 10px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.erp-pp-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.erp-pp-title strong { font-size: 14px; }
+.erp-pp-title span { font-size: 12px; color: #94a3b8; }
+.erp-pp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.erp-pp-zoom-group { display: inline-flex; gap: 4px; background: #1e293b; padding: 3px; border-radius: 7px; }
+.erp-pp-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  width: auto;
+  margin: 0;
+}
+.erp-pp-btn:hover { background: #334155; }
+.erp-pp-btn.active { background: #2563eb; color: #ffffff; border-color: #3b82f6; }
+.erp-pp-btn.primary { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+.erp-pp-btn.success { background: #059669; color: #ffffff; border-color: #34d399; }
+.erp-pp-btn.danger { background: #dc2626; color: #ffffff; border-color: #ef4444; }
+.erp-pp-stage {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 16px 48px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.erp-pp-sheet {
+  background: #ffffff;
+  width: 210mm;
+  max-width: 100%;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+  transition: transform 0.15s ease;
+}
+.erp-pp-sheet .paper {
+  box-shadow: none !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+}
+
 @media print {
   .erp-sidebar,
   .erp-sidebar-backdrop,
   .erp-modal-overlay,
   .erp-toast-reminder,
   .erp-toast-container,
+  .erp-pp-overlay,
+  .erp-preview-btn,
   .erp-shell-btn,
   .erp-net-pill {
     display: none !important;
