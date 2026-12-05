@@ -4560,19 +4560,28 @@ function downloadErpPdf(bytes, filename) {
   const a = document.createElement("a"); a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
-async function generateErpNativePdf() {
-  const target = document.getElementById("paper") || document.querySelector("main") || document.querySelector(".container");
+async function generateErpNativePdf(customName) {
+  const attachSheet = $("pQuoteAttachmentsPage");
+  const hasAttachments = !!(attachSheet && attachSheet.children.length);
+  // Attachments sheet is a sibling of #paper inside #paperViewport — target the
+  // viewport so annexure pages are included in the PDF/html2canvas capture.
+  const target = (hasAttachments && $("paperViewport")) || document.getElementById("paper") || document.querySelector("main") || document.querySelector(".container");
   if (!target) { showErpToast("Is page ka printable document nahi mila.", "warn"); return; }
   if ($("companyName") && typeof recordDocumentHistory === "function") recordDocumentHistory(currentModule);
   const printButtons = Array.from(document.querySelectorAll(".print-btn"));
   printButtons.forEach(b => { b.disabled = true; b.dataset.oldText = b.innerText; b.innerText = "PDF tayyar ho rahi hai…"; });
+  const paperEl = document.getElementById("paper");
+  const prevTransform = paperEl ? paperEl.style.transform : "";
+  const prevMarginBottom = paperEl ? paperEl.style.marginBottom : "";
+  if (paperEl) { paperEl.style.transform = "none"; paperEl.style.marginBottom = "0px"; }
   try {
     if (!navigator.onLine) throw new Error("OFFLINE_FALLBACK");
     const html2pdf = await loadErpHtml2Pdf();
     const PDFLib = await loadErpPdfLib();
     if (typeof writeStorageState === "function") writeStorageState(true);
     const snapshot = getErpEditableSnapshot();
-    const filenameBase = (document.title || currentModule).replace(/[\\/:*?"<>|]+/g, "-").trim() || currentModule;
+    const rawName = (customName || "").trim() || (document.title || currentModule);
+    const filenameBase = rawName.replace(/[\\/:*?"<>|]+/g, "-").trim() || currentModule;
     const worker = html2pdf().set({
       margin: [8, 8, 8, 8], filename: filenameBase + ".pdf",
       image: { type: "jpeg", quality: 0.98 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false },
@@ -4593,6 +4602,7 @@ async function generateErpNativePdf() {
     showErpToast("Offline / Direct Print mode: opening browser Print / Save as PDF.", "info");
     setTimeout(() => window.print(), 120);
   } finally {
+    if (paperEl) { paperEl.style.transform = prevTransform; paperEl.style.marginBottom = prevMarginBottom; }
     printButtons.forEach(b => { b.disabled = false; b.innerText = b.dataset.oldText || "Print / Save PDF"; delete b.dataset.oldText; });
   }
 }
@@ -4721,12 +4731,14 @@ function restorePendingErpPdf() {
     console.warn("Could not restore editable PDF:", error);
   }
 }
-// Replace browser print dialog with ERP-tagged PDF generation so future PDFs are verifiable.
+// Print/Save PDF buttons now open the preview modal first — user verifies the
+// full document (including quotation annexure pages), then chooses Print or
+// Save PDF and can type their own file name.
 document.addEventListener("click", event => {
   const button = event.target.closest && event.target.closest(".print-btn");
   if (!button) return;
   event.preventDefault(); event.stopImmediatePropagation();
-  generateErpNativePdf();
+  openPrintPreviewModal();
 }, true);
 
 function closePrintPreviewModal() {
@@ -4749,10 +4761,28 @@ function openPrintPreviewModal() {
 
   const clone = source.cloneNode(true);
   clone.removeAttribute("id");
+  clone.style.transform = "none";
+  clone.style.marginBottom = "0px";
   clone.querySelectorAll(".no-print, .no-print-mgmt, button, .preview-tools, #erpDupDocWarn").forEach(el => {
     if (el.closest(".paper") && el.tagName === "BUTTON") el.remove();
     else if (el.classList.contains("no-print") || el.classList.contains("no-print-mgmt") || el.classList.contains("preview-tools") || el.id === "erpDupDocWarn") el.remove();
   });
+
+  // Quotation annexure pages live outside #paper (sibling in #paperViewport).
+  // Clone them too so the preview shows EVERY page that will print.
+  const attachSheet = $("pQuoteAttachmentsPage");
+  let previewContent = clone;
+  if (attachSheet && attachSheet.children.length) {
+    const attachClone = attachSheet.cloneNode(true);
+    attachClone.removeAttribute("id");
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;align-items:center;";
+    wrap.appendChild(clone);
+    wrap.appendChild(attachClone);
+    previewContent = wrap;
+  }
+
+  const defaultFileName = (document.title || "ERP-Document").replace(/[\\/:*?"<>|]+/g, "-").trim() || "ERP-Document";
 
   const modal = document.createElement("div");
   modal.id = "erpPrintPreviewModal";
@@ -4769,6 +4799,7 @@ function openPrintPreviewModal() {
           <button type="button" class="erp-pp-btn active" data-pp-zoom="1">100%</button>
           <button type="button" class="erp-pp-btn" data-pp-zoom="1.2">120%</button>
         </div>
+        <input type="text" id="erpPpFilename" value="${safeText(defaultFileName)}" title="PDF file name" style="width:190px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
         <button type="button" class="erp-pp-btn primary" id="erpPpBrowserPrint">🖨️ Print Now</button>
         <button type="button" class="erp-pp-btn success" id="erpPpDownloadPdf">📄 Save Editable PDF</button>
         <button type="button" class="erp-pp-btn danger" id="erpPpClose">✕ Close</button>
@@ -4781,7 +4812,7 @@ function openPrintPreviewModal() {
 
   document.body.appendChild(modal);
   const sheet = $("erpPpSheet");
-  sheet.appendChild(clone);
+  sheet.appendChild(previewContent);
 
   modal.querySelectorAll("[data-pp-zoom]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -4803,8 +4834,9 @@ function openPrintPreviewModal() {
     setTimeout(() => window.print(), 80);
   });
   $("erpPpDownloadPdf").addEventListener("click", () => {
+    const fileName = $("erpPpFilename") ? $("erpPpFilename").value : "";
     closePrintPreviewModal();
-    generateErpNativePdf();
+    generateErpNativePdf(fileName);
   });
 }
 
