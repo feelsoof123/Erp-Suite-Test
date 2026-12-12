@@ -4,7 +4,7 @@
 
 **A complete, offline-first, A4-perfect Business Document Generation System**
 
-[![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-feelsoof123.github.io-174a83?style=for-the-badge)](https://feelsoof123.github.io/Erp-Suite-/)
+[![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-feelsoof123.github.io-174a83?style=for-the-badge)]([https://[feelsoof123.github.io/Erp-Suite-/](https://feelsoof123.github.io/Erp-Suite-Test/)](https://feelsoof123.github.io/Erp-Suite-Test/))
 [![Version](https://img.shields.io/badge/Version-2.2.0--multipage-059669?style=for-the-badge)](#)
 [![License](https://img.shields.io/badge/License-All_Rights_Reserved-dc2626?style=for-the-badge)](#)
 [![No Dependencies](https://img.shields.io/badge/Dependencies-Zero_(Vanilla_JS)-f59e0b?style=for-the-badge)](#)
