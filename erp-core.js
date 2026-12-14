@@ -4439,6 +4439,7 @@ function injectEnterpriseShell() {
       <div class="erp-sidebar-group">
         <div class="erp-sidebar-label">System</div>
         <button type="button" class="erp-sb-action" id="erpSidebarSettingsBtn"><span>⚙️</span><span>Settings & Branding</span></button>
+        <button type="button" class="erp-sb-action" id="erpSidebarEditPdfBtn"><span>📄</span><span>Edit ERP PDF</span></button>
         <button type="button" class="erp-sb-action" id="erpSidebarBackupBtn"><span>💾</span><span>Export Backup</span></button>
         <label class="erp-sb-action" style="cursor:pointer;">
           <span>⬆️</span><span>Restore Backup</span>
@@ -4530,6 +4531,13 @@ function injectEnterpriseShell() {
       sidebar.classList.remove("open");
       backdrop.classList.remove("open");
       openErpSettingsModal();
+    };
+  }
+  if ($("erpSidebarEditPdfBtn")) {
+    $("erpSidebarEditPdfBtn").onclick = () => {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("open");
+      if (typeof openPdfCorrectionModal === "function") openPdfCorrectionModal();
     };
   }
   if ($("erpSidebarBackupBtn")) {
@@ -5357,10 +5365,26 @@ function extractErpPdfSnapshot(doc, PDFLib) {
   }
   return { keywords, snapshot };
 }
-function downloadErpPdf(bytes, filename) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+async function downloadErpPdf(bytes, filename) {
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: "PDF Document", accept: { "application/pdf": [".pdf"] } }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return "saved";
+    } catch (err) {
+      if (err && err.name === "AbortError") return "cancelled";
+    }
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a"); a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return "saved";
 }
 async function generateErpNativePdf(customName) {
   const attachSheet = $("pQuoteAttachmentsPage");
@@ -5400,8 +5424,12 @@ async function generateErpNativePdf(customName) {
     pdfDoc.setKeywords([ERP_PDF_SCHEMA, "ERP Suite Editable PDF", "module:" + currentModule]);
     pdfDoc.setProducer("Enterprise Business Document ERP Suite");
     const output = await pdfDoc.save();
-    downloadErpPdf(output, filenameBase + ".pdf");
-    showErpToast("Editable ERP PDF downloaded.", "success");
+    const saveResult = await downloadErpPdf(output, filenameBase + ".pdf");
+    if (saveResult === "cancelled") {
+      showErpToast("PDF save cancel kar di gayi.", "info");
+    } else {
+      showErpToast("Editable ERP PDF saved successfully.", "success");
+    }
   } catch (err) {
     console.warn("Falling back to browser print:", err);
     showErpToast("Offline / Direct Print mode: opening browser Print / Save as PDF.", "info");
@@ -5465,36 +5493,54 @@ function applyErpPdfSnapshot(snapshot) {
   if (typeof renderCrm === "function" && currentModule === "crm") renderCrm();
   if (typeof writeStorageState === "function") writeStorageState(true);
 }
+function openPdfCorrectionModal() {
+  if (!$("erpPdfCorrector")) installPdfCorrectionTool();
+  window.erpPendingPdfSnapshot = null;
+  if ($("pdfCorrectFile")) $("pdfCorrectFile").value = "";
+  if ($("pdfCorrectImport")) $("pdfCorrectImport").disabled = true;
+  if ($("pdfCorrectStatus")) $("pdfCorrectStatus").textContent = "Abhi koi file select nahi ki gayi.";
+  $("erpPdfCorrector").style.display = "block";
+}
 function installPdfCorrectionTool() {
-  // PDF correction is available only inside document modules, never on the dashboard.
+  // PDF correction is available from every page (including Dashboard & Sidebar).
   // Factory Reset clears ERP records, but must not affect the marker embedded in an exported PDF.
-  if (currentModule === "dashboard" || !$("companyName")) return;
   if ($("erpPdfCorrector")) return;
-  const launcher = document.createElement("button");
-  launcher.id = "erpPdfCorrectorLauncher"; launcher.type = "button";
-  launcher.textContent = "📄 Edit ERP PDF";
-  launcher.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9998;background:#174a83;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 5px 18px #0003;cursor:pointer";
-  launcher.addEventListener("click", () => {
-    window.erpPendingPdfSnapshot = null;
-    if ($("pdfCorrectFile")) $("pdfCorrectFile").value = "";
-    if ($("pdfCorrectImport")) $("pdfCorrectImport").disabled = true;
-    if ($("pdfCorrectStatus")) $("pdfCorrectStatus").textContent = "Abhi koi file select nahi ki gayi.";
-    $("erpPdfCorrector").style.display = "block";
-  });
-  document.body.appendChild(launcher);
+  if ($("companyName") && !$("erpPdfCorrectorLauncher")) {
+    const launcher = document.createElement("button");
+    launcher.id = "erpPdfCorrectorLauncher"; launcher.type = "button";
+    launcher.textContent = "📄 Edit ERP PDF";
+    launcher.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9998;background:#174a83;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 5px 18px #0003;cursor:pointer";
+    launcher.addEventListener("click", openPdfCorrectionModal);
+    document.body.appendChild(launcher);
+  }
   const modal = document.createElement("div"); modal.id = "erpPdfCorrector";
   modal.style.cssText = "display:none;position:fixed;inset:0;z-index:9999;background:#0f172acc;padding:18px;overflow:auto";
   modal.innerHTML = `<div style="max-width:760px;margin:5vh auto;background:#fff;border-radius:14px;padding:20px;color:#172033;box-shadow:0 15px 50px #0005">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">ERP PDF Editor</h2><button type="button" id="pdfCorrectClose" class="btn-secondary">Close ✕</button></div>
-    <p style="font-size:14px;line-height:1.6;color:#475569">Sirf woh PDF upload karein jo isi ERP Suite ke <b>Print / Save PDF</b> button se banayi gayi ho. Upload par asal editable fields isi module mein wapas khul jayengi. Aap fields ko Word ki tarah edit karke nayi PDF bana sakte hain. Bahar ki PDF accept nahi hogi.</p>
-    <label style="display:block;font-weight:700;margin:14px 0 6px">ERP se banayi hui PDF select karein</label>
-    <input id="pdfCorrectFile" type="file" accept="application/pdf,.pdf" style="width:100%">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">📄 ERP PDF Editor</h2><button type="button" id="pdfCorrectClose" class="btn-secondary">Close ✕</button></div>
+    <p style="font-size:14px;line-height:1.6;color:#475569">Sirf woh PDF upload karein jo isi ERP Suite ke <b>Print / Save PDF</b> button se banayi gayi ho. Upload par asal editable fields uske module mein wapas khul jayengi — aap Word ki tarah edit karke nayi PDF save kar sakte hain.</p>
+    <div id="pdfCorrectDropzone" style="border:2px dashed #93c5fd;background:#f8fafc;border-radius:12px;padding:16px;margin:12px 0;text-align:center;">
+      <label for="pdfCorrectFile" style="display:block;font-weight:700;margin-bottom:8px;cursor:pointer;color:#0f172a;">ERP PDF yahan drag &amp; drop karein ya file select karein</label>
+      <input id="pdfCorrectFile" type="file" accept="application/pdf,.pdf" style="width:100%;max-width:420px;margin:0 auto;">
+    </div>
     <div id="pdfCorrectStatus" role="status" style="font-size:13px;line-height:1.5;color:#475569;margin:12px 0">Abhi koi file select nahi ki gayi.</div>
-    <button type="button" id="pdfCorrectImport" disabled style="background:#174a83;color:white;border:0;border-radius:8px;padding:10px 16px;font-weight:700">Open Editable ERP Form</button>
+    <button type="button" id="pdfCorrectImport" disabled style="background:#174a83;color:white;border:0;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer;">Open Editable ERP Form</button>
   </div>`;
   document.body.appendChild(modal);
+  modal.addEventListener("click", e => { if (e.target === modal) modal.style.display = "none"; });
   $("pdfCorrectClose").addEventListener("click", () => { modal.style.display = "none"; });
   $("pdfCorrectFile").addEventListener("change", handlePdfCorrectionUpload);
+  const dz = $("pdfCorrectDropzone");
+  if (dz) {
+    dz.addEventListener("dragover", e => { e.preventDefault(); dz.style.borderColor = "#2563eb"; dz.style.background = "#eff6ff"; });
+    dz.addEventListener("dragleave", () => { dz.style.borderColor = "#93c5fd"; dz.style.background = "#f8fafc"; });
+    dz.addEventListener("drop", e => {
+      e.preventDefault();
+      dz.style.borderColor = "#93c5fd"; dz.style.background = "#f8fafc";
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      handlePdfCorrectionUpload({ target: { files: [f], value: "" } });
+    });
+  }
   $("pdfCorrectImport").addEventListener("click", importErpGeneratedPdf);
 }
 async function handlePdfCorrectionUpload(event) {
@@ -5502,7 +5548,7 @@ async function handlePdfCorrectionUpload(event) {
   const status = $("pdfCorrectStatus"), button = $("pdfCorrectImport");
   window.erpPendingPdfSnapshot = null; button.disabled = true;
   if (!file) return;
-  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) { status.textContent = "Sirf PDF file upload karein."; event.target.value = ""; return; }
+  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) { status.textContent = "Sirf PDF file upload karein."; if (event.target.value !== undefined) event.target.value = ""; return; }
   status.textContent = "PDF check ki ja rahi hai…";
   try {
     const PDFLib = await loadErpPdfLib();
@@ -5510,7 +5556,11 @@ async function handlePdfCorrectionUpload(event) {
     const { keywords, snapshot } = extractErpPdfSnapshot(doc, PDFLib);
     if (!keywords.includes(ERP_PDF_SCHEMA) || !snapshot) throw new Error("Yeh PDF is ERP Suite se generate nahi hui. Sirf ERP ke Print / Save PDF button se banayi hui original PDF upload karein.");
     window.erpPendingPdfSnapshot = snapshot;
-    status.textContent = `Verified ERP PDF ✓  Module: ${snapshot.module}  |  ${snapshot.fields.length} editable fields mil gaye. Open button dabayein.`;
+    const modRec = snapshot.moduleRecord || {};
+    const docNum = modRec.number ? ` | Doc #: ${modRec.number}` : "";
+    const docParty = modRec.customerName || modRec.vendorName || modRec.employeeName || modRec.partyName || "";
+    const partyInfo = docParty ? ` | ${docParty}` : "";
+    status.textContent = `Verified ERP PDF ✓  Module: ${snapshot.module}${docNum}${partyInfo}  (${snapshot.fields.length} editable fields). Open button dabayein.`;
     button.disabled = false;
   } catch (err) {
     status.textContent = err && err.message ? err.message : "PDF verify nahi ho saki.";
@@ -5675,9 +5725,15 @@ function openPrintPreviewModal() {
     if (e.target === $("erpPpStage")) closePrintPreviewModal();
   });
   $("erpPpBrowserPrint").addEventListener("click", () => {
+    const customName = $("erpPpFilename") ? $("erpPpFilename").value.trim() : "";
+    const oldTitle = document.title;
+    if (customName) document.title = customName.replace(/[\\/:*?"<>|]+/g, "-");
     closePrintPreviewModal();
     if ($("companyName") && typeof recordDocumentHistory === "function") recordDocumentHistory(currentModule);
-    setTimeout(() => window.print(), 80);
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => { document.title = oldTitle; }, 400);
+    }, 80);
   });
   $("erpPpDownloadPdf").addEventListener("click", () => {
     const fileName = $("erpPpFilename") ? $("erpPpFilename").value : "";
@@ -5687,16 +5743,9 @@ function openPrintPreviewModal() {
 }
 
 function installPrintPreviewTool() {
-  document.querySelectorAll(".print-btn").forEach(btn => {
-    if (btn.previousElementSibling && btn.previousElementSibling.classList.contains("erp-preview-btn")) return;
-    const pBtn = document.createElement("button");
-    pBtn.type = "button";
-    pBtn.className = "erp-preview-btn";
-    pBtn.innerHTML = "<span>👁️</span> Print Preview";
-    pBtn.title = "Print karne se pehle poora A4 page preview dekhein";
-    pBtn.addEventListener("click", openPrintPreviewModal);
-    btn.parentNode.insertBefore(pBtn, btn);
-  });
+  // Print / Save PDF buttons already open the full A4 Print Preview modal (with attachments)
+  // directly on click, so no separate redundant eye preview button is needed.
+  document.querySelectorAll(".erp-preview-btn").forEach(el => el.remove());
   if (!document.body.dataset.ppEscBound) {
     document.body.dataset.ppEscBound = "1";
     document.addEventListener("keydown", e => {
