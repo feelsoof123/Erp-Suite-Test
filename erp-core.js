@@ -455,7 +455,7 @@ function renderQuotationAttachmentsPreview() {
   const cards = list.map((att, idx) => {
     const isImg = att.dataUrl && att.dataUrl.startsWith("data:image/");
     return `
-      <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;break-inside:avoid;page-break-inside:avoid;">
+      <div class="erp-att-card" style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;break-inside:avoid;page-break-inside:avoid;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <div style="font-size:12px;font-weight:700;color:#0f172a;">📎 ${idx + 1}. ${safeText(att.name || "Attachment")}</div>
           <span style="font-size:10px;color:#64748b;background:#e2e8f0;padding:2px 8px;border-radius:999px;">Annexure ${idx + 1}</span>
@@ -476,7 +476,7 @@ function renderQuotationAttachmentsPreview() {
           <div style="font-size:18px;font-weight:800;color:var(--primary);">${companyName}</div>
           <div style="font-size:11.5px;color:#64748b;margin-top:2px;">Prepared For: <strong>${clientName}</strong></div>
         </div>
-        <div style="text-align:right;">
+        <div style="text-align:right;flex-shrink:0;">
           <span style="background:var(--primary);color:#fff;font-size:12px;font-weight:800;letter-spacing:1.4px;padding:4px 12px;border-radius:4px;display:inline-block;">QUOTATION ANNEXURE</span>
           <div style="font-size:11px;color:#475569;margin-top:5px;">Ref Quote #: <strong>${quoteNo}</strong> ${quoteDate ? `| Date: <strong>${quoteDate}</strong>` : ""}</div>
         </div>
@@ -485,7 +485,7 @@ function renderQuotationAttachmentsPreview() {
         ${cards}
       </div>
     </div>
-    <div style="border-top:1px dashed #cbd5e1;padding-top:8px;margin-top:16px;display:flex;justify-content:space-between;font-size:10px;color:#64748b;">
+    <div class="erp-att-footer" style="border-top:1px dashed #cbd5e1;padding-top:10px;margin-top:auto;display:flex;justify-content:space-between;font-size:10px;color:#64748b;break-inside:avoid;page-break-inside:avoid;">
       <span>Attachment Page — Reference for Quotation ${quoteNo}</span>
       <span>Page 2 (Annexure)</span>
     </div>
@@ -5386,20 +5386,46 @@ async function downloadErpPdf(bytes, filename) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
   return "saved";
 }
+function buildErpPdfExportStage(source, attachSheet) {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;pointer-events:none;z-index:-1;";
+  const root = document.createElement("div");
+  root.className = "erp-pdf-export-root";
+  const stripClone = el => {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll(".no-print, .no-print-mgmt, button, .preview-tools, #erpDupDocWarn").forEach(node => {
+      if (node.tagName === "BUTTON" || node.classList.contains("no-print") || node.classList.contains("no-print-mgmt") || node.classList.contains("preview-tools") || node.id === "erpDupDocWarn") {
+        node.remove();
+      }
+    });
+    clone.removeAttribute("id");
+    clone.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+    clone.style.transform = "none";
+    clone.style.marginBottom = "0px";
+    return clone;
+  };
+  const mainClone = stripClone(source);
+  if (source.id === "paper" || source.classList.contains("paper")) {
+    mainClone.classList.add("erp-pdf-export-paper");
+  }
+  root.appendChild(mainClone);
+  if (attachSheet && attachSheet.children.length) {
+    const attachClone = stripClone(attachSheet);
+    attachClone.classList.add("erp-pdf-export-paper");
+    root.appendChild(attachClone);
+  }
+  host.appendChild(root);
+  document.body.appendChild(host);
+  return { host, root };
+}
 async function generateErpNativePdf(customName) {
   const attachSheet = $("pQuoteAttachmentsPage");
-  const hasAttachments = !!(attachSheet && attachSheet.children.length);
-  // Attachments sheet is a sibling of #paper inside #paperViewport — target the
-  // viewport so annexure pages are included in the PDF/html2canvas capture.
-  const target = (hasAttachments && $("paperViewport")) || document.getElementById("paper") || document.querySelector("main") || document.querySelector(".container");
-  if (!target) { showErpToast("Is page ka printable document nahi mila.", "warn"); return; }
+  const source = document.getElementById("paper") || document.querySelector("main") || document.querySelector(".container");
+  if (!source) { showErpToast("Is page ka printable document nahi mila.", "warn"); return; }
   if ($("companyName") && typeof recordDocumentHistory === "function") recordDocumentHistory(currentModule);
   const printButtons = Array.from(document.querySelectorAll(".print-btn"));
   printButtons.forEach(b => { b.disabled = true; b.dataset.oldText = b.innerText; b.innerText = "PDF tayyar ho rahi hai…"; });
-  const paperEl = document.getElementById("paper");
-  const prevTransform = paperEl ? paperEl.style.transform : "";
-  const prevMarginBottom = paperEl ? paperEl.style.marginBottom : "";
-  if (paperEl) { paperEl.style.transform = "none"; paperEl.style.marginBottom = "0px"; }
+  let exportHost = null;
   try {
     const html2pdf = await loadErpHtml2Pdf();
     const PDFLib = await loadErpPdfLib();
@@ -5407,11 +5433,32 @@ async function generateErpNativePdf(customName) {
     const snapshot = getErpEditableSnapshot();
     const rawName = (customName || "").trim() || (document.title || currentModule);
     const filenameBase = rawName.replace(/[\\/:*?"<>|]+/g, "-").trim() || currentModule;
+    const stage = buildErpPdfExportStage(source, attachSheet);
+    exportHost = stage.host;
+    const exportRoot = stage.root;
+    await Promise.all(Array.from(exportRoot.querySelectorAll("img")).map(img => {
+      if (!img.getAttribute("src") || img.style.display === "none") return Promise.resolve();
+      if (img.complete) return typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve();
+      return new Promise(res => { img.onload = res; img.onerror = res; setTimeout(res, 1500); });
+    }));
     const worker = html2pdf().set({
-      margin: [8, 8, 8, 8], filename: filenameBase + ".pdf",
-      image: { type: "jpeg", quality: 0.98 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false },
-      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }, pagebreak: { mode: ["css", "legacy"] }
-    }).from(target).toPdf();
+      margin: [8, 8, 8, 8],
+      filename: filenameBase + ".pdf",
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        scrollX: 0,
+        scrollY: 0
+      },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      pagebreak: {
+        mode: ["css", "legacy"],
+        avoid: ["tr", ".doc-header", ".client-section", ".bottom-grid", ".signatures", ".doc-footer", ".terms-box", ".totals-box", ".erp-att-card", ".erp-att-footer"]
+      }
+    }).from(exportRoot).toPdf();
     const jsPdf = await worker.get("pdf");
     const raw = jsPdf.output("arraybuffer");
     const pdfDoc = await PDFLib.PDFDocument.load(raw);
@@ -5435,7 +5482,7 @@ async function generateErpNativePdf(customName) {
     showErpToast("Offline / Direct Print mode: opening browser Print / Save as PDF.", "info");
     setTimeout(() => window.print(), 120);
   } finally {
-    if (paperEl) { paperEl.style.transform = prevTransform; paperEl.style.marginBottom = prevMarginBottom; }
+    if (exportHost && exportHost.parentNode) exportHost.parentNode.removeChild(exportHost);
     printButtons.forEach(b => { b.disabled = false; b.innerText = b.dataset.oldText || "Print / Save PDF"; delete b.dataset.oldText; });
   }
 }

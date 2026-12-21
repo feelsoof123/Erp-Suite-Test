@@ -417,7 +417,9 @@ textarea { min-height: 55px; resize: vertical; }
   display: flex;
   align-items: center;
   gap: 15px;
+  min-width: 0;
 }
+.brand-group > div { min-width: 0; }
 #previewLogo {
   max-width: 120px;
   max-height: 70px;
@@ -432,7 +434,7 @@ textarea { min-height: 55px; resize: vertical; }
   letter-spacing: 0.3px;
   line-height: 1.2;
 }
-.quote-badge-box { text-align: right; }
+.quote-badge-box { text-align: right; flex-shrink: 0; }
 .quote-title-tag {
   background: var(--primary);
   color: white;
@@ -908,11 +910,12 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   }
   .paper-content {
     min-height: calc(297mm - 24mm);
+    height: auto !important;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
-  tr, .bottom-grid, .signatures, .doc-footer, .client-section {
+  .doc-header, tr, .bottom-grid, .signatures, .doc-footer, .client-section {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
@@ -1744,13 +1747,93 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   border-radius: 4px;
   transition: transform 0.15s ease;
 }
-.erp-pp-sheet .paper {
+.erp-pp-sheet .paper,
+.erp-pp-sheet .attachment-sheet {
   box-shadow: none !important;
   margin: 0 auto !important;
   width: 100% !important;
 }
+.erp-pp-sheet .attachment-sheet {
+  border-top: 2px dashed #cbd5e1 !important;
+  margin-top: 12px !important;
+}
+
+/* Clean A4 canvas for html2pdf / html2canvas PDF export */
+.erp-pdf-export-root {
+  position: static !important;
+  width: 734px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #ffffff !important;
+  color: #172033 !important;
+}
+.erp-pdf-export-paper,
+.erp-pdf-export-root .paper,
+.erp-pdf-export-root .attachment-sheet {
+  width: 734px !important;
+  min-width: 734px !important;
+  max-width: 734px !important;
+  min-height: 1040px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  background: #ffffff !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+}
+.erp-pdf-export-root .paper-content {
+  height: auto !important;
+  flex: 1 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+}
+.erp-pdf-export-root .doc-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
+}
+.erp-pdf-export-root .quote-badge-box {
+  flex-shrink: 0 !important;
+}
+.erp-pdf-export-root .doc-footer {
+  margin-top: auto !important;
+  padding-top: 10px !important;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
+}
+.erp-pdf-export-root .footer-contact-row {
+  display: block !important;
+  text-align: center !important;
+  line-height: 1.7 !important;
+}
+.erp-pdf-export-root .footer-item:not([style*="none"]) {
+  display: inline-block !important;
+  margin: 0 10px !important;
+  vertical-align: middle !important;
+}
+.erp-pdf-export-root .footer-item .icon {
+  margin-right: 4px !important;
+}
+.erp-pdf-export-root .attachment-sheet {
+  page-break-before: always !important;
+  break-before: page !important;
+}
+.erp-pdf-export-root .attachment-sheet > div:last-child,
+.erp-pdf-export-root .erp-att-footer {
+  margin-top: auto !important;
+  padding-top: 10px !important;
+}
 
 @media print {
+  .erp-pdf-export-root,
+  .erp-pdf-export-backdrop,
   .erp-sidebar,
   .erp-sidebar-backdrop,
   .erp-modal-overlay,
