@@ -1773,7 +1773,7 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   width: 734px !important;
   min-width: 734px !important;
   max-width: 734px !important;
-  min-height: 1040px !important;
+  min-height: 1010px !important;
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
@@ -1822,6 +1822,7 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   margin-right: 4px !important;
 }
 .erp-pdf-export-root .attachment-sheet {
+  min-height: 990px !important;
   page-break-before: always !important;
   break-before: page !important;
 }
