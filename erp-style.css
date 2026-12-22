@@ -1857,9 +1857,39 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
   .erp-pp-overlay,
   .erp-preview-btn,
   .erp-shell-btn,
-  .erp-net-pill {
+  .erp-net-pill,
+  .app-header,
+  .erp-backup-banner,
+  .preview-tools,
+  .no-print-mgmt,
+  .mgmt-toolbar,
+  .mgmt-form-panel,
+  .dash-qa-strip,
+  .dash-v2-banner-actions {
     display: none !important;
     visibility: hidden !important;
+  }
+  body,
+  body.erp-persistent-sidebar {
+    padding-left: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .mgmt-container,
+  .dash-v2-wrap {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .mgmt-split {
+    display: block !important;
+  }
+  .mgmt-card,
+  .paper {
+    box-shadow: none !important;
+    border-color: #e2e8f0 !important;
   }
 }
 

@@ -52,6 +52,7 @@ let companyState = {
   phone: "",
   email: "",
   website: "",
+  ntn: "",
   brandColor: "#174a83",
   logoData: "",
   stampData: "",
@@ -1092,6 +1093,18 @@ function updatePreview() {
   }
 
   $("pCompanyName").textContent = $("companyName").value.trim() || "YOUR COMPANY NAME";
+  let ntnEl = $("pCompanyNtn");
+  if (!ntnEl && $("pCompanyName") && $("pCompanyName").parentNode) {
+    ntnEl = document.createElement("div");
+    ntnEl.id = "pCompanyNtn";
+    ntnEl.style.cssText = "font-size:11px;font-weight:700;color:#475569;margin-top:2px;";
+    $("pCompanyName").parentNode.insertBefore(ntnEl, $("pCompanyName").nextSibling);
+  }
+  if (ntnEl) {
+    const ntnVal = (companyState.ntn || "").trim();
+    ntnEl.textContent = ntnVal ? `NTN / Tax ID: ${ntnVal}` : "";
+    ntnEl.style.display = ntnVal ? "block" : "none";
+  }
   $("previewLogo").src = logoData || "";
   $("previewLogo").onerror = () => { $("previewLogo").style.display = "none"; };
   $("previewLogo").onload = () => { $("previewLogo").style.display = "block"; };
@@ -4286,7 +4299,12 @@ function openErpSettingsModal() {
   if ($("setCompPhone")) $("setCompPhone").value = companyState.phone || "";
   if ($("setCompEmail")) $("setCompEmail").value = companyState.email || "";
   if ($("setCompWebsite")) $("setCompWebsite").value = companyState.website || "";
+  if ($("setCompNtn")) $("setCompNtn").value = companyState.ntn || "";
   if ($("setBrandColor")) $("setBrandColor").value = companyState.brandColor || "#174a83";
+  if ($("setCompLogoPreview")) {
+    $("setCompLogoPreview").src = companyState.logoData || logoData || "";
+    $("setCompLogoPreview").style.display = (companyState.logoData || logoData) ? "block" : "none";
+  }
   modal.classList.add("open");
 }
 
@@ -4296,6 +4314,7 @@ function saveErpSettingsFromModal() {
   companyState.phone = ($("setCompPhone") ? $("setCompPhone").value : "").trim();
   companyState.email = ($("setCompEmail") ? $("setCompEmail").value : "").trim();
   companyState.website = ($("setCompWebsite") ? $("setCompWebsite").value : "").trim();
+  companyState.ntn = ($("setCompNtn") ? $("setCompNtn").value : "").trim();
   companyState.brandColor = ($("setBrandColor") ? $("setBrandColor").value : "") || "#174a83";
   document.documentElement.style.setProperty("--primary", companyState.brandColor);
   if ($("companyName")) applyCompanyStateToDom();
@@ -4561,7 +4580,15 @@ function injectEnterpriseShell() {
           </div>
           <div style="display:flex;gap:10px;align-items:flex-end;">
             <div style="flex:1;"><label>Website</label><input type="text" id="setCompWebsite" placeholder="www.company.com"></div>
-            <div style="width:130px;"><label>Brand Color</label><input type="color" id="setBrandColor" value="#174a83"></div>
+            <div style="flex:1;"><label>NTN / Tax ID</label><input type="text" id="setCompNtn" placeholder="e.g. 1234567-8"></div>
+            <div style="width:110px;"><label>Brand Color</label><input type="color" id="setBrandColor" value="#174a83"></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:8px;">
+            <div style="flex:1;">
+              <label>Company Logo (Auto-used on all A4 Printouts)</label>
+              <input type="file" id="setCompLogoInput" accept="image/*" style="padding:6px;">
+            </div>
+            <img id="setCompLogoPreview" alt="Logo" style="height:44px;max-width:90px;object-fit:contain;border:1px solid #e2e8f0;border-radius:6px;padding:3px;display:none;">
           </div>
           <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">
             <button type="button" class="btn-secondary" style="width:auto;margin:0;" onclick="document.getElementById('erpSettingsModal').classList.remove('open')">Cancel</button>
@@ -4636,6 +4663,38 @@ function injectEnterpriseShell() {
   }
   if ($("erpSaveSettingsBtn")) {
     $("erpSaveSettingsBtn").onclick = saveErpSettingsFromModal;
+  }
+  if ($("setCompLogoInput")) {
+    $("setCompLogoInput").addEventListener("change", function () {
+      const file = this.files && this.files[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) {
+        showErpToast("Please select a valid image file.", "warn");
+        this.value = "";
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        showErpToast("Image must be under 5 MB.", "warn");
+        this.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        if (!dataUrl.startsWith("data:image/")) return;
+        logoData = dataUrl;
+        companyState.logoData = dataUrl;
+        if ($("setCompLogoPreview")) {
+          $("setCompLogoPreview").src = dataUrl;
+          $("setCompLogoPreview").style.display = "block";
+        }
+        writeStorageState(true);
+        if ($("companyName")) updatePreview();
+        showErpToast("Company logo updated for all printouts!", "success");
+      };
+      reader.readAsDataURL(file);
+      this.value = "";
+    });
   }
   if (typeof updateSidebarBackupMeta === "function") updateSidebarBackupMeta();
   $("erpSearchInput").addEventListener("input", e => runGlobalSearch(e.target.value));
