@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const APP_CONFIG = {
   name: "Enterprise Business Document ERP Suite",
   version: "2.3.0-pwa-idb",
+  schemaVersion: 1,
   storageKey: "business_document_suite_v2",
   countersKey: "biz_counters_v2",
   dbName: "ErpSuiteDB",
@@ -2301,6 +2302,7 @@ function writeStorageState(immediate = false) {
   const commit = () => {
     erpSaveTimer = null;
     const dataToSave = {
+      schemaVersion: APP_CONFIG.schemaVersion,
       company: companyState,
       customers,
       suppliers,
@@ -2538,8 +2540,48 @@ function mergeManagementData(incoming) {
   if (Array.isArray(incoming.activityLog)) managementData.activityLog = incoming.activityLog;
 }
 
+function migrateErpDataSchema(parsed) {
+  if (!parsed || typeof parsed !== "object") return parsed;
+  const fromVersion = Number(parsed.schemaVersion || 0);
+  if (fromVersion < 1) {
+    if (parsed.moduleData && typeof parsed.moduleData === "object") {
+      Object.keys(parsed.moduleData).forEach(mod => {
+        const m = parsed.moduleData[mod];
+        if (!m || typeof m !== "object") return;
+        if (m.tax === undefined || m.tax === null || Number.isNaN(Number(m.tax))) m.tax = 0;
+        if (m.discount === undefined || m.discount === null || Number.isNaN(Number(m.discount))) m.discount = 0;
+        if (!Array.isArray(m.items)) m.items = [];
+        if (!m.status) m.status = "DRAFT";
+      });
+    }
+    if (parsed.managementData && typeof parsed.managementData === "object") {
+      const md = parsed.managementData;
+      ["inventory", "inventoryLogs", "docHistory", "accounts", "crmLeads", "productionJobs", "hrEmployees", "hrLeaves", "activityLog", "purchaseHistory"].forEach(k => {
+        if (!Array.isArray(md[k])) md[k] = [];
+      });
+      md.inventory.forEach(it => {
+        if (!it || typeof it !== "object") return;
+        it.qty = Number(it.qty || 0);
+        it.reorderLevel = Number(it.reorderLevel ?? 10);
+        it.costPrice = Number(it.costPrice || 0);
+        it.sellPrice = Number(it.sellPrice || 0);
+        if (it.isDeleted === undefined) it.isDeleted = false;
+      });
+      md.docHistory.forEach(d => {
+        if (!d || typeof d !== "object") return;
+        d.total = Number(d.total || 0);
+        if (!d.status) d.status = "SAVED";
+        if (d.isDeleted === undefined) d.isDeleted = false;
+      });
+    }
+    parsed.schemaVersion = APP_CONFIG.schemaVersion;
+  }
+  return parsed;
+}
+
 function applyParsedState(parsed) {
   if (!parsed || typeof parsed !== "object") return;
+  migrateErpDataSchema(parsed);
   if (parsed.company && typeof parsed.company === "object") {
     companyState = Object.assign({}, companyState, parsed.company);
     logoData = companyState.logoData || "";
@@ -3974,14 +4016,20 @@ function initCrmPage() {
 // =====================================
 function moveToRecycleBin(sourceType, label, data) {
   if (!Array.isArray(recycleBin)) recycleBin = [];
+  const cloned = data && typeof data === "object" ? JSON.parse(JSON.stringify(data)) : data;
+  if (cloned && typeof cloned === "object") {
+    cloned.isDeleted = true;
+    cloned.deletedAt = new Date().toISOString();
+  }
   recycleBin.unshift({
     id: "rb_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
     sourceType,
     label,
     deletedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-    data
+    data: cloned
   });
   if (recycleBin.length > 50) recycleBin.length = 50;
+  logErpActivity("Soft Deleted (Recycle Bin)", label, "index.html", "warn");
   if (typeof updateShellBadges === "function") updateShellBadges();
 }
 
@@ -3989,6 +4037,10 @@ function restoreFromRecycleBin(rbId) {
   const idx = recycleBin.findIndex(x => x.id === rbId);
   if (idx === -1) return;
   const entry = recycleBin[idx];
+  if (entry.data && typeof entry.data === "object") {
+    entry.data.isDeleted = false;
+    delete entry.data.deletedAt;
+  }
   if (entry.sourceType === "inventory") managementData.inventory.push(entry.data);
   else if (entry.sourceType === "accounts") managementData.accounts.push(entry.data);
   else if (entry.sourceType === "crm") managementData.crmLeads.push(entry.data);
@@ -3996,6 +4048,7 @@ function restoreFromRecycleBin(rbId) {
   else if (entry.sourceType === "docHistory") managementData.docHistory.unshift(entry.data);
   else if (entry.sourceType === "hrEmployees") managementData.hrEmployees.push(entry.data);
   else if (entry.sourceType === "hrLeaves") managementData.hrLeaves.push(entry.data);
+  logErpActivity("Restored from Recycle Bin", entry.label || entry.sourceType, "index.html", "success");
   recycleBin.splice(idx, 1);
   writeStorageState();
   renderRecycleBinModal();
@@ -4658,6 +4711,7 @@ async function computeErpPayloadChecksum(corePayload) {
 async function buildErpBackupPayload() {
   const corePayload = {
     schema: "ERP_SUITE_BACKUP_V2",
+    schemaVersion: APP_CONFIG.schemaVersion,
     appVersion: APP_CONFIG.version,
     exportedAt: new Date().toISOString(),
     company: companyState,
@@ -4710,6 +4764,7 @@ async function verifyErpBackupChecksum(parsed) {
   }
   const corePayload = {
     schema: parsed.schema,
+    ...(parsed.schemaVersion !== undefined ? { schemaVersion: parsed.schemaVersion } : {}),
     appVersion: parsed.appVersion,
     exportedAt: parsed.exportedAt,
     company: parsed.company,
@@ -5423,6 +5478,7 @@ function buildFinancialSvgChart(series) {
 
 function renderExecutiveDashboard() {
   renderBackupReminderBanner();
+  if (typeof updateDemoModeButtons === "function") updateDemoModeButtons();
   const grid = $("execKpiGrid");
   if (!grid) return;
 
@@ -6393,6 +6449,140 @@ function installSaveToArchiveButton() {
     showErpToast("Document saved to Archive!", "success");
   });
   tools.appendChild(btn);
+
+  if ((currentModule === "invoice" || currentModule === "fbr") && !$("erpAtomicInvoiceBtn")) {
+    const txBtn = document.createElement("button");
+    txBtn.type = "button";
+    txBtn.id = "erpAtomicInvoiceBtn";
+    txBtn.className = "erp-archive-save-btn";
+    txBtn.style.background = "#059669";
+    txBtn.innerHTML = "⚡ Finalize & Sync Invoice";
+    txBtn.title = "Atomic Transaction: Deduct Inventory Stock + Update Customer Ledger + Save Archive & Activity";
+    txBtn.addEventListener("click", () => commitInvoiceTransaction(currentModule));
+    tools.appendChild(txBtn);
+  }
+}
+
+function commitInvoiceTransaction(modName) {
+  const targetMod = typeof modName === "string" ? modName : currentModule;
+  if ($("companyName")) {
+    syncStateFromInputs();
+    syncCompanyStateFromDom();
+  }
+  const inv = moduleData[targetMod];
+  if (!inv) {
+    showErpToast("Invoice module data not found.", "danger");
+    return false;
+  }
+  const invNum = String(inv.number || "").trim();
+  const validItems = Array.isArray(inv.items) ? inv.items.filter(it => String(it.description || "").trim()) : [];
+  if (!invNum || !validItems.length) {
+    showErpToast("Transaction failed: Invoice number aur kam az kam 1 line item zaroori hai.", "warn");
+    return false;
+  }
+
+  // Snapshot before atomic transaction for guaranteed rollback on any error
+  const rollbackSnapshot = {
+    inventory: JSON.parse(JSON.stringify(managementData.inventory || [])),
+    inventoryLogs: JSON.parse(JSON.stringify(managementData.inventoryLogs || [])),
+    accounts: JSON.parse(JSON.stringify(managementData.accounts || [])),
+    docHistory: JSON.parse(JSON.stringify(managementData.docHistory || [])),
+    activityLog: JSON.parse(JSON.stringify(managementData.activityLog || []))
+  };
+
+  try {
+    const today = inv.date || getTodayIso();
+    const inventory = managementData.inventory || (managementData.inventory = []);
+    const logs = managementData.inventoryLogs || (managementData.inventoryLogs = []);
+    const accounts = managementData.accounts || (managementData.accounts = []);
+
+    // 1. Deduct stock from Inventory (unless already deducted for this invoice #)
+    const alreadyDeducted = logs.some(l => String(l.reason || "").toLowerCase().includes(`invoice ${invNum.toLowerCase()}`));
+    let deductedCount = 0;
+    if (!alreadyDeducted) {
+      validItems.forEach(item => {
+        const desc = String(item.description || "").trim();
+        const calc = getItemCalculation(item);
+        const outQty = Math.max(0, Number(calc.qty) || 0);
+        if (outQty <= 0) return;
+
+        const target = inventory.find(p =>
+          !p.isDeleted && (
+            (p.sku && p.sku.toLowerCase() === desc.toLowerCase()) ||
+            (p.name && p.name.toLowerCase() === desc.toLowerCase())
+          )
+        );
+        if (!target) return;
+
+        const prevQty = Number(target.qty) || 0;
+        if (prevQty < outQty) {
+          throw new Error(`Insufficient stock for "${target.name}" (Available: ${prevQty}, Required: ${outQty}).`);
+        }
+        target.qty = prevQty - outQty;
+        logs.unshift({
+          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          date: today,
+          sku: target.sku,
+          itemName: target.name,
+          delta: -outQty,
+          unit: target.unit || item.unit || "Pcs",
+          reason: `Invoice ${invNum} (${inv.clientName || "Customer"})`
+        });
+        deductedCount++;
+      });
+    }
+
+    // 2. Update Customer Ledger / Accounts
+    const meta = getDocArchiveMeta(targetMod, inv);
+    const grandTotal = Math.max(0, Number(meta.total || 0));
+    const entryType = String(inv.status || "").toUpperCase() === "PAID" ? "receipt" : "receivable";
+    const existingAcc = accounts.find(a => String(a.refNo || "").trim().toLowerCase() === invNum.toLowerCase() && (a.type === "receipt" || a.type === "receivable"));
+    if (existingAcc) {
+      existingAcc.date = today;
+      existingAcc.type = entryType;
+      existingAcc.partyName = inv.clientName || "Customer";
+      existingAcc.amount = grandTotal;
+      existingAcc.notes = `Synced from ${targetMod.toUpperCase()} ${invNum}`;
+    } else {
+      accounts.unshift({
+        id: "acc_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        date: today,
+        type: entryType,
+        partyType: "customer",
+        partyName: inv.clientName || "Customer",
+        method: inv.paymentTerms || "Invoice",
+        refNo: invNum,
+        amount: grandTotal,
+        notes: `Auto-posted from ${targetMod.toUpperCase()} ${invNum}`
+      });
+    }
+
+    // 3. Save Document to Archive & Log Recent Activity
+    recordDocumentHistory(targetMod);
+    const href = (typeof ERP_MODULE_PAGES !== "undefined" && ERP_MODULE_PAGES[targetMod]) ? ERP_MODULE_PAGES[targetMod] : "invoice.html";
+    logErpActivity(
+      `Invoice Synced: ${invNum}`,
+      `${inv.clientName || "Customer"} • Rs. ${money(grandTotal)} • ${deductedCount} stock item(s) updated`,
+      href,
+      "success"
+    );
+
+    writeStorageState(true);
+    updateShellBadges();
+    showErpToast(`Atomic Sync Complete: Stock (${deductedCount}), Ledger & Archive updated!`, "success");
+    return true;
+  } catch (err) {
+    // Rollback all changes cleanly
+    managementData.inventory = rollbackSnapshot.inventory;
+    managementData.inventoryLogs = rollbackSnapshot.inventoryLogs;
+    managementData.accounts = rollbackSnapshot.accounts;
+    managementData.docHistory = rollbackSnapshot.docHistory;
+    managementData.activityLog = rollbackSnapshot.activityLog;
+    writeStorageState(true);
+    updateShellBadges();
+    showErpToast(`Transaction Rolled Back: ${err.message || "Unexpected error"}`, "danger");
+    return false;
+  }
 }
 
 function applyUrlQueryHandoffs() {
@@ -7037,6 +7227,122 @@ function initPage() {
   erpPendingRestorePromise = restorePendingErpPdf();
   registerPwaShell();
   hydrateFromIndexedDb();
+}
+
+const ERP_DEMO_MODE_KEY = "erp_demo_mode";
+const ERP_PRE_DEMO_SNAPSHOT_KEY = "erp_pre_demo_snapshot";
+
+function updateDemoModeButtons() {
+  const isDemo = localStorage.getItem(ERP_DEMO_MODE_KEY) === "1";
+  const loadBtn = $("dashLoadDemoBtn");
+  const clearBtn = $("dashClearDemoBtn");
+  if (loadBtn) loadBtn.classList.toggle("hidden", isDemo);
+  if (clearBtn) clearBtn.classList.toggle("hidden", !isDemo);
+}
+
+function loadErpSampleData() {
+  if (localStorage.getItem(ERP_DEMO_MODE_KEY) === "1") {
+    showErpToast("Sample demo data pehle se loaded hai.", "info");
+    return;
+  }
+  try {
+    const currentSnapshot = {
+      schemaVersion: APP_CONFIG.schemaVersion,
+      company: companyState,
+      customers,
+      suppliers,
+      moduleData,
+      managementData,
+      recycleBin
+    };
+    localStorage.setItem(ERP_PRE_DEMO_SNAPSHOT_KEY, JSON.stringify(currentSnapshot));
+  } catch (e) {}
+
+  const daysAgoIso = days => {
+    const d = new Date(Date.now() - days * 86400000);
+    return d.toISOString().slice(0, 10);
+  };
+
+  if (!companyState.name) companyState.name = "Al-Noor Commercial Traders";
+  customers = [
+    { id: "cust_demo_1", name: "Crescent Textile Mills", phone: "0300-8451234", email: "accounts@crescent.pk", address: "Industrial Area, Lahore", ntn: "4120512-8" },
+    { id: "cust_demo_2", name: "PakTech Engineering", phone: "0321-4456789", email: "procurement@paktech.pk", address: "Site Area, Karachi", ntn: "3310098-4" },
+    { id: "cust_demo_3", name: "Metro Retail Group", phone: "0333-9876543", email: "billing@metroretail.pk", address: "Blue Area, Islamabad", ntn: "1189452-1" }
+  ];
+  suppliers = [
+    { id: "sup_demo_1", name: "Prime Raw Materials Ltd", phone: "0301-2233445", email: "sales@primeraw.pk", address: "Gujranwala", ntn: "7788991-2" }
+  ];
+
+  managementData = createDefaultManagementData();
+  managementData.inventory = [
+    { id: "inv_d1", sku: "SKU-101", name: "Industrial Aluminum Profile", category: "Hardware", unit: "Pcs", qty: 120, reorderLevel: 25, costPrice: 1400, sellPrice: 2100, warehouse: "Main Warehouse", isDeleted: false },
+    { id: "inv_d2", sku: "SKU-102", name: "Tempered Safety Glass 8mm", category: "Glass", unit: "Sq.Ft", qty: 8, reorderLevel: 20, costPrice: 450, sellPrice: 720, warehouse: "Main Warehouse", isDeleted: false },
+    { id: "inv_d3", sku: "SKU-103", name: "Heavy Duty Packaging Carton", category: "Supplies", unit: "Carton", qty: 5, reorderLevel: 15, costPrice: 320, sellPrice: 480, warehouse: "Store Room", isDeleted: false },
+    { id: "inv_d4", sku: "SKU-104", name: "Stainless Steel Hinges Set", category: "Hardware", unit: "Box", qty: 65, reorderLevel: 15, costPrice: 850, sellPrice: 1350, warehouse: "Main Warehouse", isDeleted: false }
+  ];
+
+  managementData.accounts = [
+    { id: "acc_d1", date: daysAgoIso(52), type: "receipt", partyType: "customer", partyName: "Crescent Textile Mills", method: "Bank Transfer", refNo: "INV-101", amount: 145000, notes: "Sample Q1 order payment" },
+    { id: "acc_d2", date: daysAgoIso(45), type: "expense", partyType: "supplier", partyName: "Prime Raw Materials Ltd", method: "Bank Transfer", refNo: "EXP-201", amount: 62000, notes: "Raw material & freight" },
+    { id: "acc_d3", date: daysAgoIso(25), type: "receipt", partyType: "customer", partyName: "PakTech Engineering", method: "Cheque", refNo: "INV-102", amount: 210000, notes: "Project phase 1 invoice" },
+    { id: "acc_d4", date: daysAgoIso(18), type: "expense", partyType: "supplier", partyName: "Office & Utilities", method: "Cash", refNo: "EXP-202", amount: 48000, notes: "Monthly electricity & rent" },
+    { id: "acc_d5", date: daysAgoIso(5), type: "receipt", partyType: "customer", partyName: "Metro Retail Group", method: "Online", refNo: "INV-103", amount: 285000, notes: "Bulk retail supply" },
+    { id: "acc_d6", date: daysAgoIso(2), type: "receivable", partyType: "customer", partyName: "Crescent Textile Mills", method: "Invoice", refNo: "INV-104", amount: 95000, notes: "Pending 15-day credit invoice" }
+  ];
+
+  managementData.docHistory = [
+    { id: "doc_d1", module: "invoice", number: "INV-101", date: daysAgoIso(52), party: "Crescent Textile Mills", total: 145000, status: "PAID", itemsCount: 2, itemsSummary: "Aluminum Profile, Hinges Set", isDeleted: false },
+    { id: "doc_d2", module: "invoice", number: "INV-102", date: daysAgoIso(25), party: "PakTech Engineering", total: 210000, status: "PAID", itemsCount: 3, itemsSummary: "Tempered Safety Glass 8mm", isDeleted: false },
+    { id: "doc_d3", module: "invoice", number: "INV-103", date: daysAgoIso(5), party: "Metro Retail Group", total: 285000, status: "PAID", itemsCount: 4, itemsSummary: "Commercial Hardware Batch", isDeleted: false },
+    { id: "doc_d4", module: "invoice", number: "INV-104", date: daysAgoIso(2), party: "Crescent Textile Mills", total: 95000, status: "UNPAID", itemsCount: 2, itemsSummary: "Stainless Steel Hinges Set", isDeleted: false },
+    { id: "doc_d5", module: "quotation", number: "QT-205", date: daysAgoIso(3), party: "PakTech Engineering", total: 175000, status: "SENT", itemsCount: 3, itemsSummary: "Warehouse Partition Supply", isDeleted: false }
+  ];
+
+  managementData.productionJobs = [
+    { id: "job_d1", jobNumber: "JC-101", startDate: daysAgoIso(10), targetDate: daysAgoIso(1), refNo: "INV-103", clientName: "Metro Retail Group", productName: "Aluminum Display Frames", orderQty: 50, orderUnit: "Pcs", priority: "High", stage: "Completed", supervisor: "Bilal Ahmed", notes: "Delivered & QC passed", bom: [] },
+    { id: "job_d2", jobNumber: "JC-102", startDate: daysAgoIso(4), targetDate: "", refNo: "INV-104", clientName: "Crescent Textile Mills", productName: "Custom Glass Partitions", orderQty: 25, orderUnit: "Pcs", priority: "Normal", stage: "In Production", supervisor: "Bilal Ahmed", notes: "Cutting & polishing in progress", bom: [] },
+    { id: "job_d3", jobNumber: "JC-103", startDate: daysAgoIso(1), targetDate: "", refNo: "QT-205", clientName: "PakTech Engineering", productName: "Heavy Steel Brackets", orderQty: 100, orderUnit: "Pcs", priority: "Normal", stage: "Queued", supervisor: "Usman Tariq", notes: "Awaiting raw material", bom: [] }
+  ];
+
+  managementData.crmLeads = [
+    { id: "crm_d1", name: "Al-Fatah Builders", phone: "0300-5566778", email: "", city: "Lahore", dealTitle: "Commercial Mall Glazing", value: 450000, stage: "Negotiation", followUpDate: getTodayIso(), notes: "Sample approved" },
+    { id: "crm_d2", name: "Horizon Logistics", phone: "0322-9988776", email: "", city: "Karachi", dealTitle: "Warehouse Racking Supply", value: 320000, stage: "Won", followUpDate: daysAgoIso(3), notes: "PO received" }
+  ];
+
+  managementData.activityLog = [
+    { id: "act_d1", title: "Demo Data Loaded", detail: "Sample Invoices, Stock, Production & CRM populated", href: "index.html", level: "success", time: new Date().toLocaleTimeString("en-PK", { hour: "2-digit", minute: "2-digit" }) },
+    { id: "act_d2", title: "Saved INV-103", detail: "Metro Retail Group • Rs. 285,000.00", href: "invoice.html", level: "success", time: daysAgoIso(5) },
+    { id: "act_d3", title: "Low Stock Alert", detail: "Tempered Safety Glass 8mm (8 Sq.Ft left)", href: "inventory.html", level: "warn", time: daysAgoIso(1) }
+  ];
+
+  localStorage.setItem(ERP_DEMO_MODE_KEY, "1");
+  writeStorageState(true);
+  refreshActiveModuleUi();
+  updateDemoModeButtons();
+  showErpToast("Sample Demo Data loaded! Graphs, KPIs & Alerts ab live hain.", "success");
+}
+
+function clearErpDemoData() {
+  if (!confirm("Kya aap Demo Data clear karke apna pehle wala clean workspace wapas lana chahte hain?")) return;
+  const rawPrev = localStorage.getItem(ERP_PRE_DEMO_SNAPSHOT_KEY);
+  if (rawPrev) {
+    try {
+      const prev = JSON.parse(rawPrev);
+      applyParsedState(prev);
+      localStorage.removeItem(ERP_PRE_DEMO_SNAPSHOT_KEY);
+    } catch (e) {
+      managementData = createDefaultManagementData();
+    }
+  } else {
+    customers = [];
+    suppliers = [];
+    managementData = createDefaultManagementData();
+  }
+  localStorage.removeItem(ERP_DEMO_MODE_KEY);
+  writeStorageState(true);
+  refreshActiveModuleUi();
+  updateDemoModeButtons();
+  showErpToast("Demo data cleared!", "info");
 }
 
 if (document.readyState === "loading") {
