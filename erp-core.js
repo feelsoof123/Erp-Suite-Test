@@ -4445,6 +4445,7 @@ function injectEnterpriseShell() {
           <span>⬆️</span><span>Restore Backup</span>
           <input type="file" accept=".json,application/json" style="display:none;" onchange="importErpBackupJson(this)">
         </label>
+        <button type="button" class="erp-sb-action" id="erpSidebarDriveBtn"><span>☁️</span><span>Google Drive Sync</span></button>
       </div>
     </div>
     <div class="erp-sidebar-footer">
@@ -4452,7 +4453,7 @@ function injectEnterpriseShell() {
         <span class="erp-safety-shield">🛡️</span>
         <div>
           <strong>Your Data is Safe!</strong>
-          <small>● Auto-saved locally</small>
+          <small id="erpSidebarBackupMeta">● Auto-saved locally</small>
         </div>
       </div>
     </div>
@@ -4516,6 +4517,36 @@ function injectEnterpriseShell() {
         </div>
       </div>
     </div>
+    <div class="erp-modal-overlay" id="erpDriveModal">
+      <div class="erp-modal-box">
+        <div class="erp-modal-header">
+          <h3>☁️ Free Google Drive Cloud Sync (App Data)</h3>
+          <button type="button" class="erp-modal-close" onclick="document.getElementById('erpDriveModal').classList.remove('open')">✕</button>
+        </div>
+        <div class="erp-modal-body">
+          <div id="erpDriveStatusBox" class="erp-drive-status">
+            <span>Status: <strong id="erpDriveConnLabel">Not Connected</strong></span>
+            <small id="erpDriveLastSyncLabel">Last sync: Never</small>
+          </div>
+          <div class="erp-drive-help">
+            <strong>100% Free &amp; Private (Bina Backend Ke):</strong> Aapka backup aapke apne Google Drive ke hidden <code>appDataFolder</code> mein save hota hai. Sirf ek baar apna Google OAuth Web Client ID darj karein (Google Cloud Console &rarr; Drive API enable &rarr; OAuth Client ID &rarr; Authorized JS Origins mein apni site URL add karein).
+          </div>
+          <label>Google OAuth Web Client ID</label>
+          <input type="text" id="erpDriveClientId" placeholder="e.g. 1234567890-abcxyz.apps.googleusercontent.com">
+          <label>Optional Encryption Passphrase (AES-256)</label>
+          <input type="password" id="erpDrivePassphrase" placeholder="Optional: password dalein to backup encrypt hokar upload hoga">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+            <button type="button" id="erpDriveConnectBtn" style="flex:1;min-width:140px;" onclick="connectGoogleDrive()">🔗 Connect Google Drive</button>
+            <button type="button" id="erpDriveUploadBtn" class="csv-export-btn" style="flex:1;min-width:140px;justify-content:center;" onclick="syncBackupToGoogleDrive()">☁️ Backup to Drive</button>
+            <button type="button" id="erpDriveRestoreBtn" class="btn-secondary" style="flex:1;min-width:140px;margin:0;" onclick="restoreBackupFromGoogleDrive()">⬇️ Restore from Drive</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+            <button type="button" id="erpDriveDisconnectBtn" class="btn-xs btn-danger hidden" style="width:auto;margin:0;" onclick="disconnectGoogleDrive()">Disconnect</button>
+            <button type="button" class="btn-secondary" style="width:auto;margin:0;margin-left:auto;" onclick="document.getElementById('erpDriveModal').classList.remove('open')">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
   `;
 
   document.body.appendChild(backdrop);
@@ -4543,9 +4574,17 @@ function injectEnterpriseShell() {
   if ($("erpSidebarBackupBtn")) {
     $("erpSidebarBackupBtn").onclick = exportErpBackupJson;
   }
+  if ($("erpSidebarDriveBtn")) {
+    $("erpSidebarDriveBtn").onclick = () => {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("open");
+      openGoogleDriveSyncModal();
+    };
+  }
   if ($("erpSaveSettingsBtn")) {
     $("erpSaveSettingsBtn").onclick = saveErpSettingsFromModal;
   }
+  if (typeof updateSidebarBackupMeta === "function") updateSidebarBackupMeta();
   $("erpSearchInput").addEventListener("input", e => runGlobalSearch(e.target.value));
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -4555,7 +4594,7 @@ function injectEnterpriseShell() {
       runGlobalSearch($("erpSearchInput").value);
     }
     if (e.key === "Escape") {
-      ["erpSearchModal", "erpAlertsModal", "erpRecycleModal", "erpSettingsModal"].forEach(id => $(id) && $(id).classList.remove("open"));
+      ["erpSearchModal", "erpAlertsModal", "erpRecycleModal", "erpSettingsModal", "erpDriveModal"].forEach(id => $(id) && $(id).classList.remove("open"));
       sidebar.classList.remove("open");
       backdrop.classList.remove("open");
     }
@@ -4580,9 +4619,46 @@ function registerPwaShell() {
   }
 }
 
-function exportErpBackupJson() {
-  const payload = {
-    schema: "ERP_SUITE_BACKUP_V1",
+const ERP_LAST_BACKUP_KEY = "erp_last_backup_date";
+const ERP_BACKUP_SNOOZE_KEY = "erp_backup_reminder_snooze_until";
+const ERP_GDRIVE_CLIENT_KEY = "erp_gdrive_client_id";
+const ERP_GDRIVE_LAST_SYNC_KEY = "erp_gdrive_last_sync";
+const ERP_GDRIVE_BACKUP_FILENAME = "erp-suite-cloud-backup.json";
+
+let erpDriveAccessToken = "";
+let erpDriveTokenClient = null;
+let erpDriveGisPromise = null;
+
+function computeErpFnvChecksum(str) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (ch + i) & 0xffff;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return ("00000000" + h1.toString(16)).slice(-8) + ("00000000" + h2.toString(16)).slice(-8);
+}
+
+async function computeErpPayloadChecksum(corePayload) {
+  const canonical = JSON.stringify(corePayload);
+  if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+    try {
+      const bytes = new TextEncoder().encode(canonical);
+      const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return { checksumType: "SHA-256", checksum: hex };
+    } catch (e) {}
+  }
+  return { checksumType: "FNV1A-64", checksum: computeErpFnvChecksum(canonical) };
+}
+
+async function buildErpBackupPayload() {
+  const corePayload = {
+    schema: "ERP_SUITE_BACKUP_V2",
+    appVersion: APP_CONFIG.version,
     exportedAt: new Date().toISOString(),
     company: companyState,
     customers,
@@ -4592,40 +4668,537 @@ function exportErpBackupJson() {
     recycleBin,
     counters: (() => { try { return JSON.parse(localStorage.getItem(APP_CONFIG.countersKey) || "{}"); } catch (e) { return {}; } })()
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `erp-suite-backup-${getTodayIso()}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  showErpToast("Backup JSON exported successfully.", "success");
+  const { checksumType, checksum } = await computeErpPayloadChecksum(corePayload);
+  return Object.assign({}, corePayload, { checksumType, checksum });
+}
+
+function validateErpBackupStructure(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "Invalid JSON structure: backup root must be an object." };
+  }
+  const allowedSchemas = ["ERP_SUITE_BACKUP_V1", "ERP_SUITE_BACKUP_V2"];
+  if (parsed.schema && !allowedSchemas.includes(parsed.schema)) {
+    return { ok: false, error: `Unsupported backup schema (${parsed.schema}).` };
+  }
+  if (!parsed.moduleData && !parsed.managementData && !parsed.company) {
+    return { ok: false, error: "Ye ERP Suite backup file nahi hai (required sections missing)." };
+  }
+  if (parsed.company !== undefined && (typeof parsed.company !== "object" || parsed.company === null || Array.isArray(parsed.company))) {
+    return { ok: false, error: "Backup corrupt hai: 'company' section invalid hai." };
+  }
+  if (parsed.customers !== undefined && !Array.isArray(parsed.customers)) {
+    return { ok: false, error: "Backup corrupt hai: 'customers' list invalid hai." };
+  }
+  if (parsed.suppliers !== undefined && !Array.isArray(parsed.suppliers)) {
+    return { ok: false, error: "Backup corrupt hai: 'suppliers' list invalid hai." };
+  }
+  if (parsed.moduleData !== undefined && (typeof parsed.moduleData !== "object" || parsed.moduleData === null || Array.isArray(parsed.moduleData))) {
+    return { ok: false, error: "Backup corrupt hai: 'moduleData' invalid hai." };
+  }
+  if (parsed.managementData !== undefined && (typeof parsed.managementData !== "object" || parsed.managementData === null || Array.isArray(parsed.managementData))) {
+    return { ok: false, error: "Backup corrupt hai: 'managementData' invalid hai." };
+  }
+  if (parsed.recycleBin !== undefined && !Array.isArray(parsed.recycleBin)) {
+    return { ok: false, error: "Backup corrupt hai: 'recycleBin' invalid hai." };
+  }
+  return { ok: true };
+}
+
+async function verifyErpBackupChecksum(parsed) {
+  if (!parsed.checksum) {
+    return { ok: true, legacy: true };
+  }
+  const corePayload = {
+    schema: parsed.schema,
+    appVersion: parsed.appVersion,
+    exportedAt: parsed.exportedAt,
+    company: parsed.company,
+    customers: parsed.customers,
+    suppliers: parsed.suppliers,
+    moduleData: parsed.moduleData,
+    managementData: parsed.managementData,
+    recycleBin: parsed.recycleBin,
+    counters: parsed.counters
+  };
+  const canonical = JSON.stringify(corePayload);
+  if (parsed.checksumType === "FNV1A-64") {
+    const expected = computeErpFnvChecksum(canonical);
+    return expected === parsed.checksum
+      ? { ok: true, legacy: false }
+      : { ok: false, error: "Backup file corrupt ya tampered hai (checksum mismatch)! Purana data mehfooz rakha gaya hai." };
+  }
+  if (parsed.checksumType === "SHA-256" && window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+    try {
+      const bytes = new TextEncoder().encode(canonical);
+      const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return hex === parsed.checksum
+        ? { ok: true, legacy: false }
+        : { ok: false, error: "Backup file corrupt ya tampered hai (SHA-256 checksum mismatch)! Purana data mehfooz rakha gaya hai." };
+    } catch (e) {
+      return { ok: false, error: "Checksum verify nahi ho saka; safety ke liye restore rok diya gaya." };
+    }
+  }
+  return { ok: false, error: "Unsupported checksum algorithm in backup file." };
+}
+
+function recordLastBackupDate() {
+  try {
+    localStorage.setItem(ERP_LAST_BACKUP_KEY, new Date().toISOString());
+    localStorage.removeItem(ERP_BACKUP_SNOOZE_KEY);
+  } catch (e) {}
+  updateSidebarBackupMeta();
+  renderBackupReminderBanner();
+}
+
+function updateSidebarBackupMeta() {
+  const el = $("erpSidebarBackupMeta");
+  if (!el) return;
+  const lastIso = localStorage.getItem(ERP_LAST_BACKUP_KEY);
+  if (!lastIso) {
+    el.textContent = "● Auto-saved locally (Backup pending)";
+    return;
+  }
+  const diffDays = Math.max(0, Math.floor((Date.now() - new Date(lastIso).getTime()) / 86400000));
+  el.textContent = diffDays === 0 ? "● Backed up today" : `● Last backup: ${diffDays}d ago`;
+}
+
+function dismissBackupReminderBanner() {
+  try {
+    localStorage.setItem(ERP_BACKUP_SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+  } catch (e) {}
+  const banner = $("erpBackupReminderBanner");
+  if (banner) banner.classList.add("hidden");
+}
+
+function renderBackupReminderBanner() {
+  const banner = $("erpBackupReminderBanner");
+  if (!banner) return;
+  const snoozeUntil = Number(localStorage.getItem(ERP_BACKUP_SNOOZE_KEY) || 0);
+  if (snoozeUntil > Date.now()) {
+    banner.classList.add("hidden");
+    return;
+  }
+
+  const lastIso = localStorage.getItem(ERP_LAST_BACKUP_KEY);
+  let msg = "";
+  if (lastIso) {
+    const ts = new Date(lastIso).getTime();
+    if (!Number.isNaN(ts)) {
+      const days = Math.floor((Date.now() - ts) / 86400000);
+      if (days >= 3) {
+        msg = `Aapne ${days} din se backup nahi liya — Backup Now`;
+      }
+    }
+  } else {
+    const hasSavedData = !!localStorage.getItem(APP_CONFIG.storageKey) || (managementData.docHistory && managementData.docHistory.length > 0);
+    if (hasSavedData) {
+      msg = "Aapne abhi tak backup nahi liya — Backup Now";
+    }
+  }
+
+  if (!msg) {
+    banner.classList.add("hidden");
+    return;
+  }
+
+  banner.innerHTML = `
+    <div class="erp-backup-banner-msg">
+      <span style="font-size:18px;">⚠️</span>
+      <span>${safeText(msg)}</span>
+    </div>
+    <div class="erp-backup-banner-actions">
+      <button type="button" class="erp-backup-banner-btn" onclick="exportErpBackupJson()">💾 Backup Now</button>
+      <button type="button" class="erp-backup-banner-btn secondary" onclick="openGoogleDriveSyncModal()">☁️ Google Drive Sync</button>
+      <button type="button" class="erp-backup-banner-close" title="Remind me tomorrow" onclick="dismissBackupReminderBanner()">✕</button>
+    </div>
+  `;
+  banner.classList.remove("hidden");
+}
+
+async function restoreErpBackupPayload(parsed) {
+  const structCheck = validateErpBackupStructure(parsed);
+  if (!structCheck.ok) {
+    showErpToast(structCheck.error, "danger");
+    return false;
+  }
+  const checksumCheck = await verifyErpBackupChecksum(parsed);
+  if (!checksumCheck.ok) {
+    showErpToast(checksumCheck.error, "danger");
+    return false;
+  }
+  if (checksumCheck.legacy) {
+    const proceed = confirm("Ye purane format (V1) ki backup file hai jis mein checksum nahi hai. Kya aap phir bhi restore karna chahte hain?");
+    if (!proceed) return false;
+  }
+  applyParsedState(parsed);
+  writeStorageState(true);
+  refreshActiveModuleUi();
+  recordLastBackupDate();
+  showErpToast("Backup verified & restored successfully!", "success");
+  return true;
+}
+
+async function exportErpBackupJson() {
+  try {
+    const payload = await buildErpBackupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `erp-suite-backup-${getTodayIso()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    recordLastBackupDate();
+    showErpToast("Verified backup JSON exported successfully!", "success");
+  } catch (err) {
+    console.error("Backup export error:", err);
+    showErpToast("Could not export backup JSON.", "danger");
+  }
 }
 
 function importErpBackupJson(input) {
   const file = input && input.files && input.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       const parsed = JSON.parse(String(reader.result || "{}"));
-      if (!parsed || typeof parsed !== "object" || (!parsed.moduleData && !parsed.managementData && !parsed.company)) {
-        showErpToast("Invalid ERP backup file.", "danger");
-        return;
-      }
-      applyParsedState(parsed);
-      writeStorageState(true);
-      refreshActiveModuleUi();
-      showErpToast("Backup restored successfully!", "success");
+      await restoreErpBackupPayload(parsed);
     } catch (err) {
-      showErpToast("Could not read backup JSON file.", "danger");
+      showErpToast("Could not read backup JSON file (invalid JSON syntax).", "danger");
     } finally {
       input.value = "";
     }
   };
   reader.readAsText(file);
+}
+
+// =====================================
+// ONE-CLICK CSV / EXCEL EXPORT HELPERS
+// =====================================
+function downloadErpCsv(filename, headers, rows) {
+  const escapeCell = val => {
+    const str = String(val === null || val === undefined ? "" : val);
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const lines = [headers.map(escapeCell).join(",")];
+  (rows || []).forEach(row => {
+    lines.push(row.map(escapeCell).join(","));
+  });
+  const csvContent = "\uFEFF" + lines.join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showErpToast(`CSV exported: ${filename}`, "success");
+}
+
+function exportInventoryCsv() {
+  const items = Array.isArray(managementData.inventory) ? managementData.inventory : [];
+  const headers = ["SKU", "Product Name", "Category", "Unit", "Current Qty", "Reorder Level", "Cost Price (Rs.)", "Selling Price (Rs.)", "Warehouse", "Stock Valuation (Rs.)"];
+  const rows = items.map(it => {
+    const qty = Number(it.qty || 0);
+    const cost = Number(it.costPrice || 0);
+    return [it.sku || "", it.name || "", it.category || "", it.unit || "", qty, Number(it.reorderLevel || 0), cost, Number(it.sellPrice || 0), it.warehouse || "", (qty * cost).toFixed(2)];
+  });
+  downloadErpCsv(`erp-inventory-${getTodayIso()}.csv`, headers, rows);
+}
+
+function exportHrCsv() {
+  const emps = Array.isArray(managementData.hrEmployees) ? managementData.hrEmployees : [];
+  const leaves = Array.isArray(managementData.hrLeaves) ? managementData.hrLeaves : [];
+  const headers = ["Employee ID", "Name", "Designation", "Department", "Basic Salary", "House Rent", "Conveyance", "Medical", "OT Rate/Hr", "OT Hours", "OT Pay", "Unpaid Leave Days", "Est. Net Pay", "Status"];
+  const rows = emps.map(emp => {
+    const empLeaves = leaves.filter(l => l.empId === emp.id && l.status !== "Rejected");
+    const otHours = empLeaves.filter(l => l.type === "Overtime").reduce((s, l) => s + Number(l.hours || 0), 0);
+    const unpaidDays = empLeaves.filter(l => l.type === "Unpaid Leave").reduce((s, l) => s + Number(l.days || 0), 0);
+    const basic = Number(emp.basic || 0);
+    const allow = Number(emp.hra || 0) + Number(emp.conveyance || 0) + Number(emp.medical || 0) + Number(emp.special || 0);
+    const otPay = otHours * Number(emp.otRate || 0);
+    const deduct = unpaidDays * (basic / 30);
+    const netPay = Math.max(0, basic + allow + otPay - deduct);
+    return [emp.empId || "", emp.name || "", emp.designation || "", emp.dept || "", basic, Number(emp.hra || 0), Number(emp.conveyance || 0), Number(emp.medical || 0), Number(emp.otRate || 0), otHours, otPay.toFixed(2), unpaidDays, netPay.toFixed(2), emp.status || "Active"];
+  });
+  downloadErpCsv(`erp-hr-payroll-${getTodayIso()}.csv`, headers, rows);
+}
+
+function exportArchiveCsv() {
+  const hist = Array.isArray(managementData.docHistory) ? managementData.docHistory : [];
+  const q = ($("arcSearch") ? $("arcSearch").value : "").trim().toLowerCase();
+  const modFilter = ($("arcModuleFilter") ? $("arcModuleFilter").value : "all") || "all";
+  const fromDate = $("arcFromDate") ? $("arcFromDate").value : "";
+  const toDate = $("arcToDate") ? $("arcToDate").value : "";
+  const filtered = hist.filter(d => {
+    if (modFilter !== "all" && d.module !== modFilter) return false;
+    if (fromDate && d.date && d.date < fromDate) return false;
+    if (toDate && d.date && d.date > toDate) return false;
+    if (!q) return true;
+    const hay = `${d.number || ""} ${d.party || ""} ${d.module || ""} ${d.itemsSummary || ""} ${d.status || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const headers = ["Document #", "Module", "Date", "Party / Customer", "Items Summary", "Total (Rs.)", "Status"];
+  const rows = filtered.map(d => [d.number || "", d.module || "", d.date || "", d.party || "", d.itemsSummary || "", Number(d.total || 0).toFixed(2), d.status || "SAVED"]);
+  downloadErpCsv(`erp-documents-${getTodayIso()}.csv`, headers, rows);
+}
+
+function exportAccountsCsv() {
+  const rowsData = Array.isArray(managementData.accounts) ? managementData.accounts : [];
+  const headers = ["Date", "Type", "Party Type", "Party Name", "Method", "Reference #", "Amount (Rs.)", "Notes"];
+  const rows = rowsData.map(r => [r.date || "", r.type || "", r.partyType || "", r.partyName || "", r.method || "", r.refNo || "", Number(r.amount || 0).toFixed(2), r.notes || ""]);
+  downloadErpCsv(`erp-accounts-ledger-${getTodayIso()}.csv`, headers, rows);
+}
+
+function exportCrmCsv() {
+  const leads = Array.isArray(managementData.crmLeads) ? managementData.crmLeads : [];
+  const headers = ["Client Name", "Phone", "Email", "City", "Deal Title", "Est. Value (Rs.)", "Stage", "Follow-Up Date", "Notes"];
+  const rows = leads.map(l => [l.name || "", l.phone || "", l.email || "", l.city || "", l.dealTitle || "", Number(l.value || 0).toFixed(2), l.stage || "", l.followUpDate || "", l.notes || ""]);
+  downloadErpCsv(`erp-crm-leads-${getTodayIso()}.csv`, headers, rows);
+}
+
+function exportReportsCsv() {
+  const range = ($("repRangeSelect") && $("repRangeSelect").value) || "1Y";
+  const series = computeErpFinancialSeries(range);
+  const headers = ["Period", "Income (Rs.)", "Expenses (Rs.)", "Net Profit / Loss (Rs.)", "Margin %"];
+  const rows = (series.buckets || []).map(b => {
+    const margin = b.revenue > 0 ? ((b.profit / b.revenue) * 100).toFixed(1) : "0.0";
+    return [b.label || "", Number(b.revenue || 0).toFixed(2), Number(b.expense || 0).toFixed(2), Number(b.profit || 0).toFixed(2), margin + "%"];
+  });
+  downloadErpCsv(`erp-financial-report-${range}-${getTodayIso()}.csv`, headers, rows);
+}
+
+// =====================================
+// FREE GOOGLE DRIVE CLOUD SYNC (appDataFolder)
+// =====================================
+function updateDriveModalUi() {
+  const statusBox = $("erpDriveStatusBox");
+  const connLabel = $("erpDriveConnLabel");
+  const syncLabel = $("erpDriveLastSyncLabel");
+  const discBtn = $("erpDriveDisconnectBtn");
+  const dashBtn = $("dashDriveSyncBtn");
+  const lastSync = localStorage.getItem(ERP_GDRIVE_LAST_SYNC_KEY);
+  const connected = !!erpDriveAccessToken;
+
+  if (statusBox) statusBox.className = "erp-drive-status" + (connected ? " connected" : "");
+  if (connLabel) connLabel.textContent = connected ? "Connected (Ready to Sync)" : "Not Connected";
+  if (syncLabel) syncLabel.textContent = lastSync ? ("Last sync: " + new Date(lastSync).toLocaleString()) : "Last sync: Never";
+  if (discBtn) discBtn.classList.toggle("hidden", !connected);
+  if (dashBtn) dashBtn.textContent = connected ? "☁️ Drive Connected" : "☁️ Connect Google Drive";
+}
+
+function openGoogleDriveSyncModal() {
+  const modal = $("erpDriveModal");
+  if (!modal) return;
+  const clientInput = $("erpDriveClientId");
+  if (clientInput && !clientInput.value) {
+    clientInput.value = localStorage.getItem(ERP_GDRIVE_CLIENT_KEY) || "";
+  }
+  updateDriveModalUi();
+  modal.classList.add("open");
+}
+
+function loadGoogleIdentityScript() {
+  if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+    return Promise.resolve();
+  }
+  if (erpDriveGisPromise) return erpDriveGisPromise;
+  erpDriveGisPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      erpDriveGisPromise = null;
+      reject(new Error("Google Identity Services load nahi ho saka. Internet connection check karein."));
+    };
+    document.head.appendChild(script);
+  });
+  return erpDriveGisPromise;
+}
+
+async function encryptBackupForCloud(plainText, passphrase) {
+  if (!passphrase || !window.crypto || !window.crypto.subtle) return plainText;
+  const enc = new TextEncoder();
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const keyMaterial = await window.crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const key = await window.crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"]
+  );
+  const cipherBuf = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plainText));
+  const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  return JSON.stringify({
+    erpEncrypted: true,
+    alg: "AES-GCM-256",
+    salt: toB64(salt),
+    iv: toB64(iv),
+    ciphertext: toB64(cipherBuf)
+  });
+}
+
+async function decryptBackupFromCloud(rawText, passphrase) {
+  const obj = JSON.parse(rawText);
+  if (!obj || !obj.erpEncrypted) return obj;
+  const pass = passphrase || prompt("Ye cloud backup encrypted hai. Decrypt karne ke liye passphrase darj karein:");
+  if (!pass) throw new Error("Decryption passphrase required.");
+  if (!window.crypto || !window.crypto.subtle) throw new Error("Web Crypto API is required for decryption (use HTTPS).");
+  const fromB64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const enc = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await window.crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: fromB64(obj.salt), iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  const plainBuf = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(obj.iv) }, key, fromB64(obj.ciphertext));
+  return JSON.parse(new TextDecoder().decode(plainBuf));
+}
+
+async function connectGoogleDrive() {
+  if (!navigator.onLine) {
+    showErpToast("Google Drive connect karne ke liye internet connection zaroori hai.", "warn");
+    return;
+  }
+  const clientInput = $("erpDriveClientId");
+  const clientId = (clientInput ? clientInput.value : localStorage.getItem(ERP_GDRIVE_CLIENT_KEY) || "").trim();
+  if (!clientId) {
+    showErpToast("Pehle apna Google OAuth Web Client ID darj karein.", "warn");
+    if (clientInput) clientInput.focus();
+    return;
+  }
+  try {
+    localStorage.setItem(ERP_GDRIVE_CLIENT_KEY, clientId);
+    await loadGoogleIdentityScript();
+    erpDriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: "https://www.googleapis.com/auth/drive.appdata",
+      callback: resp => {
+        if (resp && resp.access_token) {
+          erpDriveAccessToken = resp.access_token;
+          updateDriveModalUi();
+          showErpToast("Google Drive connected! Ab aap Backup to Drive kar sakte hain.", "success");
+        } else {
+          showErpToast("Google Drive authorization cancel ya fail ho gayi.", "danger");
+        }
+      }
+    });
+    erpDriveTokenClient.requestAccessToken({ prompt: erpDriveAccessToken ? "" : "consent" });
+  } catch (err) {
+    showErpToast(err.message || "Google Drive connect nahi ho saka.", "danger");
+  }
+}
+
+async function findDriveAppDataBackupFile() {
+  const q = encodeURIComponent(`name='${ERP_GDRIVE_BACKUP_FILENAME}' and trashed=false`);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)`, {
+    headers: { Authorization: `Bearer ${erpDriveAccessToken}` }
+  });
+  if (!res.ok) throw new Error("Google Drive file list fetch failed (" + res.status + ").");
+  const data = await res.json();
+  return Array.isArray(data.files) && data.files.length ? data.files[0] : null;
+}
+
+async function syncBackupToGoogleDrive() {
+  if (!navigator.onLine) {
+    showErpToast("Cloud sync ke liye internet connection zaroori hai.", "warn");
+    return;
+  }
+  if (!erpDriveAccessToken) {
+    showErpToast("Pehle 'Connect Google Drive' par click karein.", "warn");
+    return;
+  }
+  try {
+    const payload = await buildErpBackupPayload();
+    const pass = $("erpDrivePassphrase") ? $("erpDrivePassphrase").value.trim() : "";
+    const bodyText = await encryptBackupForCloud(JSON.stringify(payload), pass);
+    const existing = await findDriveAppDataBackupFile();
+
+    const metadata = existing ? { name: ERP_GDRIVE_BACKUP_FILENAME } : { name: ERP_GDRIVE_BACKUP_FILENAME, parents: ["appDataFolder"] };
+    const boundary = "erp_drive_boundary_" + Date.now();
+    const multipartBody =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify(metadata) +
+      `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n` +
+      bodyText +
+      `\r\n--${boundary}--`;
+
+    const uploadUrl = existing
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+      : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+
+    const res = await fetch(uploadUrl, {
+      method: existing ? "PATCH" : "POST",
+      headers: {
+        Authorization: `Bearer ${erpDriveAccessToken}`,
+        "Content-Type": `multipart/related; boundary=${boundary}`
+      },
+      body: multipartBody
+    });
+    if (!res.ok) throw new Error("Drive upload failed (" + res.status + ").");
+
+    localStorage.setItem(ERP_GDRIVE_LAST_SYNC_KEY, new Date().toISOString());
+    recordLastBackupDate();
+    updateDriveModalUi();
+    showErpToast(pass ? "Encrypted backup Google Drive par sync ho gaya!" : "Backup Google Drive (appDataFolder) par sync ho gaya!", "success");
+  } catch (err) {
+    console.error("Google Drive sync error:", err);
+    showErpToast(err.message || "Google Drive upload fail ho gaya.", "danger");
+  }
+}
+
+async function restoreBackupFromGoogleDrive() {
+  if (!navigator.onLine) {
+    showErpToast("Cloud restore ke liye internet connection zaroori hai.", "warn");
+    return;
+  }
+  if (!erpDriveAccessToken) {
+    showErpToast("Pehle 'Connect Google Drive' par click karein.", "warn");
+    return;
+  }
+  try {
+    const existing = await findDriveAppDataBackupFile();
+    if (!existing) {
+      showErpToast("Google Drive appDataFolder mein koi ERP backup nahi mila.", "warn");
+      return;
+    }
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`, {
+      headers: { Authorization: `Bearer ${erpDriveAccessToken}` }
+    });
+    if (!res.ok) throw new Error("Drive download failed (" + res.status + ").");
+    const rawText = await res.text();
+    const pass = $("erpDrivePassphrase") ? $("erpDrivePassphrase").value.trim() : "";
+    const parsed = await decryptBackupFromCloud(rawText, pass);
+    await restoreErpBackupPayload(parsed);
+  } catch (err) {
+    console.error("Google Drive restore error:", err);
+    showErpToast(err.message || "Google Drive se restore nahi ho saka (passphrase check karein).", "danger");
+  }
+}
+
+function disconnectGoogleDrive() {
+  if (erpDriveAccessToken && window.google && window.google.accounts && window.google.accounts.oauth2) {
+    try { window.google.accounts.oauth2.revoke(erpDriveAccessToken, () => {}); } catch (e) {}
+  }
+  erpDriveAccessToken = "";
+  updateDriveModalUi();
+  showErpToast("Google Drive disconnected.", "info");
 }
 
 let activeDashRange = "3M";
@@ -4849,6 +5422,7 @@ function buildFinancialSvgChart(series) {
 }
 
 function renderExecutiveDashboard() {
+  renderBackupReminderBanner();
   const grid = $("execKpiGrid");
   if (!grid) return;
 

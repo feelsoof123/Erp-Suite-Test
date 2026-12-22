@@ -2159,3 +2159,107 @@ tbody tr:nth-child(even) { background-color: transparent !important; }
 @media (max-width: 480px) {
   .dash-kpi-v2-grid { grid-template-columns: 1fr; }
 }
+
+/* Data Safety Backup Reminder Banner & Cloud Sync UI */
+.erp-backup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, #fef3c7 0%, #fde68a 100%);
+  border: 1px solid #f59e0b;
+  border-left: 5px solid #d97706;
+  color: #78350f;
+  padding: 11px 16px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.12);
+}
+.erp-backup-banner.hidden { display: none !important; }
+.erp-backup-banner-msg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.erp-backup-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.erp-backup-banner-btn {
+  width: auto !important;
+  margin: 0 !important;
+  padding: 7px 14px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  background: #b45309 !important;
+  color: #fff !important;
+  border: 0 !important;
+  cursor: pointer;
+}
+.erp-backup-banner-btn:hover { background: #92400e !important; }
+.erp-backup-banner-btn.secondary {
+  background: #fff !important;
+  color: #92400e !important;
+  border: 1px solid #d97706 !important;
+}
+.erp-backup-banner-close {
+  width: auto !important;
+  margin: 0 !important;
+  padding: 4px 8px !important;
+  background: transparent !important;
+  color: #92400e !important;
+  border: 0 !important;
+  font-size: 15px !important;
+  cursor: pointer;
+}
+.csv-export-btn {
+  width: auto !important;
+  margin: 0 !important;
+  padding: 8px 14px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  background: #059669 !important;
+  color: #fff !important;
+  border: 0 !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.csv-export-btn:hover { background: #047857 !important; }
+.erp-drive-status {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12.5px;
+  color: #334155;
+  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.erp-drive-status.connected {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+.erp-drive-help {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #1e3a8a;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
