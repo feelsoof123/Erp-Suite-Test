@@ -4351,6 +4351,15 @@ function injectEnterpriseShell() {
       netPill.className = "erp-net-pill" + (navigator.onLine ? "" : " offline");
       netPill.textContent = navigator.onLine ? "🟢 Online" : "🟠 Offline";
 
+      const demoPill = document.createElement("button");
+      demoPill.type = "button";
+      demoPill.id = "erpDemoPill";
+      demoPill.className = "erp-demo-pill hidden";
+      demoPill.textContent = "🧪 DEMO MODE";
+      demoPill.title = "Sample Demo Data active hai — clear karne ke liye click karein";
+      demoPill.onclick = clearErpDemoData;
+      rightBar.prepend(demoPill);
+
       const searchBtn = document.createElement("button");
       searchBtn.type = "button";
       searchBtn.className = "erp-shell-btn";
@@ -4605,7 +4614,10 @@ function injectEnterpriseShell() {
         </div>
         <div class="erp-modal-body">
           <div id="erpDriveStatusBox" class="erp-drive-status">
-            <span>Status: <strong id="erpDriveConnLabel">Not Connected</strong></span>
+            <div>
+              <span>Status: <strong id="erpDriveConnLabel">Not Connected</strong></span>
+              <div id="erpDriveStatusDetail" class="erp-drive-detail hidden"></div>
+            </div>
             <small id="erpDriveLastSyncLabel">Last sync: Never</small>
           </div>
           <div class="erp-drive-help">
@@ -4632,6 +4644,21 @@ function injectEnterpriseShell() {
   document.body.appendChild(backdrop);
   document.body.appendChild(sidebar);
   document.body.appendChild(modals);
+
+  if (!$("erpDemoBanner")) {
+    const demoBanner = document.createElement("div");
+    demoBanner.id = "erpDemoBanner";
+    demoBanner.className = "erp-demo-banner hidden";
+    demoBanner.innerHTML = `
+      <span>🧪 <strong>DEMO MODE ACTIVE:</strong> Ye sirf sample data hai. Apne real bills/accounts enter karne se pehle Demo Data clear karein (warna baad mein Clear Demo karne par sample ke sath aapka naya data bhi reset ho sakta hai).</span>
+      <button type="button" class="erp-demo-clear-btn" onclick="clearErpDemoData()">🗑️ Clear Demo Data</button>
+    `;
+    if (header && header.parentNode) {
+      header.insertAdjacentElement("afterend", demoBanner);
+    } else {
+      document.body.prepend(demoBanner);
+    }
+  }
 
   $("erpCloseSidebarBtn").onclick = () => {
     sidebar.classList.remove("open");
@@ -4722,12 +4749,60 @@ function injectEnterpriseShell() {
   });
 
   updateShellBadges();
+  if (typeof updateDemoModeButtons === "function") updateDemoModeButtons();
 
+}
+
+function showSwUpdatePrompt(waitingWorker) {
+  if ($("erpSwUpdateBanner")) return;
+  const bar = document.createElement("div");
+  bar.id = "erpSwUpdateBanner";
+  bar.className = "erp-sw-update-banner";
+  bar.innerHTML = `
+    <span>🔄 <strong>Naya App Update Available Hai!</strong> Latest bugfixes aur features ke liye reload karein.</span>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" class="erp-sw-reload-btn" id="erpSwReloadBtn">Update &amp; Reload</button>
+      <button type="button" class="erp-sw-dismiss-btn" onclick="this.closest('#erpSwUpdateBanner').remove()">Later</button>
+    </div>
+  `;
+  document.body.appendChild(bar);
+  const reloadBtn = $("erpSwReloadBtn");
+  if (reloadBtn) {
+    reloadBtn.onclick = () => {
+      reloadBtn.disabled = true;
+      reloadBtn.textContent = "Updating...";
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      } else {
+        location.reload();
+      }
+    };
+  }
 }
 
 function registerPwaShell() {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-    navigator.serviceWorker.register("./sw.js").catch(error => console.warn("PWA service worker registration failed:", error));
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      location.reload();
+    });
+
+    navigator.serviceWorker.register("./sw.js").then(reg => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showSwUpdatePrompt(reg.waiting);
+      }
+      reg.addEventListener("updatefound", () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener("statechange", () => {
+          if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+            showSwUpdatePrompt(newWorker);
+          }
+        });
+      });
+    }).catch(error => console.warn("PWA service worker registration failed:", error));
   }
 }
 
@@ -4735,11 +4810,13 @@ const ERP_LAST_BACKUP_KEY = "erp_last_backup_date";
 const ERP_BACKUP_SNOOZE_KEY = "erp_backup_reminder_snooze_until";
 const ERP_GDRIVE_CLIENT_KEY = "erp_gdrive_client_id";
 const ERP_GDRIVE_LAST_SYNC_KEY = "erp_gdrive_last_sync";
+const ERP_GDRIVE_LAST_STATUS_KEY = "erp_gdrive_last_status";
 const ERP_GDRIVE_BACKUP_FILENAME = "erp-suite-cloud-backup.json";
 
 let erpDriveAccessToken = "";
 let erpDriveTokenClient = null;
 let erpDriveGisPromise = null;
+let erpDriveSyncInProgress = false;
 
 function computeErpFnvChecksum(str) {
   let h1 = 0x811c9dc5;
@@ -4865,16 +4942,48 @@ function recordLastBackupDate() {
   renderBackupReminderBanner();
 }
 
+function getDriveSyncStatus() {
+  try {
+    const raw = localStorage.getItem(ERP_GDRIVE_LAST_STATUS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function setDriveSyncStatus(state, message) {
+  try {
+    if (!state) {
+      localStorage.removeItem(ERP_GDRIVE_LAST_STATUS_KEY);
+    } else {
+      localStorage.setItem(ERP_GDRIVE_LAST_STATUS_KEY, JSON.stringify({
+        state,
+        message: message || "",
+        at: new Date().toISOString()
+      }));
+    }
+  } catch (e) {}
+  updateDriveModalUi();
+  updateSidebarBackupMeta();
+}
+
 function updateSidebarBackupMeta() {
   const el = $("erpSidebarBackupMeta");
   if (!el) return;
+  const driveStatus = getDriveSyncStatus();
   const lastIso = localStorage.getItem(ERP_LAST_BACKUP_KEY);
-  if (!lastIso) {
-    el.textContent = "● Auto-saved locally (Backup pending)";
-    return;
+  let baseText = "● Auto-saved locally (Backup pending)";
+  if (lastIso) {
+    const diffDays = Math.max(0, Math.floor((Date.now() - new Date(lastIso).getTime()) / 86400000));
+    baseText = diffDays === 0 ? "● Backed up today" : `● Last backup: ${diffDays}d ago`;
   }
-  const diffDays = Math.max(0, Math.floor((Date.now() - new Date(lastIso).getTime()) / 86400000));
-  el.textContent = diffDays === 0 ? "● Backed up today" : `● Last backup: ${diffDays}d ago`;
+  if (driveStatus && (driveStatus.state === "error" || driveStatus.state === "expired")) {
+    el.textContent = `⚠ Drive ${driveStatus.state === "expired" ? "expired" : "sync failed"} • ${baseText.replace(/^●\s*/, "")}`;
+    el.style.color = "#dc2626";
+  } else {
+    el.textContent = baseText;
+    el.style.color = "";
+  }
 }
 
 function dismissBackupReminderBanner() {
@@ -5097,17 +5206,52 @@ function exportReportsCsv() {
 function updateDriveModalUi() {
   const statusBox = $("erpDriveStatusBox");
   const connLabel = $("erpDriveConnLabel");
+  const detailEl = $("erpDriveStatusDetail");
   const syncLabel = $("erpDriveLastSyncLabel");
   const discBtn = $("erpDriveDisconnectBtn");
+  const uploadBtn = $("erpDriveUploadBtn");
+  const restoreBtn = $("erpDriveRestoreBtn");
   const dashBtn = $("dashDriveSyncBtn");
   const lastSync = localStorage.getItem(ERP_GDRIVE_LAST_SYNC_KEY);
+  const status = getDriveSyncStatus();
   const connected = !!erpDriveAccessToken;
+  const hasError = status && (status.state === "error" || status.state === "expired");
 
-  if (statusBox) statusBox.className = "erp-drive-status" + (connected ? " connected" : "");
-  if (connLabel) connLabel.textContent = connected ? "Connected (Ready to Sync)" : "Not Connected";
+  if (statusBox) {
+    statusBox.className = "erp-drive-status" + (erpDriveSyncInProgress ? " syncing" : hasError ? " error" : connected ? " connected" : "");
+  }
+  if (connLabel) {
+    if (erpDriveSyncInProgress) {
+      connLabel.textContent = "Syncing with Google Drive...";
+    } else if (status && status.state === "expired" && !connected) {
+      connLabel.textContent = "Session Expired — Reconnect";
+    } else if (status && status.state === "error") {
+      connLabel.textContent = connected ? "Connected (Last Sync Failed)" : "Sync Failed";
+    } else {
+      connLabel.textContent = connected ? "Connected (Ready to Sync)" : "Not Connected";
+    }
+  }
+  if (detailEl) {
+    if (hasError && status.message && !erpDriveSyncInProgress) {
+      const when = status.at ? ` (${new Date(status.at).toLocaleTimeString()})` : "";
+      detailEl.textContent = `${status.message}${when}`;
+      detailEl.classList.remove("hidden");
+    } else {
+      detailEl.textContent = "";
+      detailEl.classList.add("hidden");
+    }
+  }
   if (syncLabel) syncLabel.textContent = lastSync ? ("Last sync: " + new Date(lastSync).toLocaleString()) : "Last sync: Never";
   if (discBtn) discBtn.classList.toggle("hidden", !connected);
-  if (dashBtn) dashBtn.textContent = connected ? "☁️ Drive Connected" : "☁️ Connect Google Drive";
+  if (uploadBtn) uploadBtn.disabled = erpDriveSyncInProgress;
+  if (restoreBtn) restoreBtn.disabled = erpDriveSyncInProgress;
+  if (dashBtn) {
+    if (hasError) {
+      dashBtn.textContent = "⚠️ Drive Sync Failed";
+    } else {
+      dashBtn.textContent = connected ? "☁️ Drive Connected" : "☁️ Connect Google Drive";
+    }
+  }
 }
 
 function openGoogleDriveSyncModal() {
@@ -5206,17 +5350,35 @@ async function connectGoogleDrive() {
       callback: resp => {
         if (resp && resp.access_token) {
           erpDriveAccessToken = resp.access_token;
-          updateDriveModalUi();
+          setDriveSyncStatus("connected", "");
           showErpToast("Google Drive connected! Ab aap Backup to Drive kar sakte hain.", "success");
         } else {
-          showErpToast("Google Drive authorization cancel ya fail ho gayi.", "danger");
+          const reason = (resp && (resp.error_description || resp.error)) || "Google Drive authorization cancel ya fail ho gayi.";
+          setDriveSyncStatus("error", reason);
+          showErpToast(reason, "danger");
         }
+      },
+      error_callback: err => {
+        const reason = (err && (err.message || err.type)) || "Google Drive OAuth popup block ya fail ho gaya.";
+        setDriveSyncStatus("error", reason);
+        showErpToast(reason, "danger");
       }
     });
     erpDriveTokenClient.requestAccessToken({ prompt: erpDriveAccessToken ? "" : "consent" });
   } catch (err) {
+    setDriveSyncStatus("error", err.message || "Google Drive connect nahi ho saka.");
     showErpToast(err.message || "Google Drive connect nahi ho saka.", "danger");
   }
+}
+
+function throwDriveHttpError(res, actionLabel) {
+  if (res.status === 401 || res.status === 403) {
+    erpDriveAccessToken = "";
+    const msg = `Google Drive session/token expire ho gaya ya permission nahi hai (${res.status}). Dubara Connect karein.`;
+    setDriveSyncStatus("expired", msg);
+    throw new Error(msg);
+  }
+  throw new Error(`${actionLabel} (${res.status}).`);
 }
 
 async function findDriveAppDataBackupFile() {
@@ -5224,20 +5386,25 @@ async function findDriveAppDataBackupFile() {
   const res = await fetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)`, {
     headers: { Authorization: `Bearer ${erpDriveAccessToken}` }
   });
-  if (!res.ok) throw new Error("Google Drive file list fetch failed (" + res.status + ").");
+  if (!res.ok) throwDriveHttpError(res, "Google Drive file list fetch failed");
   const data = await res.json();
   return Array.isArray(data.files) && data.files.length ? data.files[0] : null;
 }
 
 async function syncBackupToGoogleDrive() {
+  if (erpDriveSyncInProgress) return;
   if (!navigator.onLine) {
-    showErpToast("Cloud sync ke liye internet connection zaroori hai.", "warn");
+    const msg = "Offline hain — Drive backup sync nahi hua.";
+    setDriveSyncStatus("error", msg);
+    showErpToast(msg, "warn");
     return;
   }
   if (!erpDriveAccessToken) {
     showErpToast("Pehle 'Connect Google Drive' par click karein.", "warn");
     return;
   }
+  erpDriveSyncInProgress = true;
+  updateDriveModalUi();
   try {
     const payload = await buildErpBackupPayload();
     const pass = $("erpDrivePassphrase") ? $("erpDrivePassphrase").value.trim() : "";
@@ -5265,27 +5432,39 @@ async function syncBackupToGoogleDrive() {
       },
       body: multipartBody
     });
-    if (!res.ok) throw new Error("Drive upload failed (" + res.status + ").");
+    if (!res.ok) throwDriveHttpError(res, "Drive upload failed");
 
     localStorage.setItem(ERP_GDRIVE_LAST_SYNC_KEY, new Date().toISOString());
+    setDriveSyncStatus("success", "");
     recordLastBackupDate();
-    updateDriveModalUi();
     showErpToast(pass ? "Encrypted backup Google Drive par sync ho gaya!" : "Backup Google Drive (appDataFolder) par sync ho gaya!", "success");
   } catch (err) {
     console.error("Google Drive sync error:", err);
+    const cur = getDriveSyncStatus();
+    if (!cur || cur.state !== "expired") {
+      setDriveSyncStatus("error", err.message || "Google Drive upload fail ho gaya.");
+    }
     showErpToast(err.message || "Google Drive upload fail ho gaya.", "danger");
+  } finally {
+    erpDriveSyncInProgress = false;
+    updateDriveModalUi();
   }
 }
 
 async function restoreBackupFromGoogleDrive() {
+  if (erpDriveSyncInProgress) return;
   if (!navigator.onLine) {
-    showErpToast("Cloud restore ke liye internet connection zaroori hai.", "warn");
+    const msg = "Offline hain — Drive se restore nahi ho sakta.";
+    setDriveSyncStatus("error", msg);
+    showErpToast(msg, "warn");
     return;
   }
   if (!erpDriveAccessToken) {
     showErpToast("Pehle 'Connect Google Drive' par click karein.", "warn");
     return;
   }
+  erpDriveSyncInProgress = true;
+  updateDriveModalUi();
   try {
     const existing = await findDriveAppDataBackupFile();
     if (!existing) {
@@ -5295,14 +5474,22 @@ async function restoreBackupFromGoogleDrive() {
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`, {
       headers: { Authorization: `Bearer ${erpDriveAccessToken}` }
     });
-    if (!res.ok) throw new Error("Drive download failed (" + res.status + ").");
+    if (!res.ok) throwDriveHttpError(res, "Drive download failed");
     const rawText = await res.text();
     const pass = $("erpDrivePassphrase") ? $("erpDrivePassphrase").value.trim() : "";
     const parsed = await decryptBackupFromCloud(rawText, pass);
     await restoreErpBackupPayload(parsed);
+    setDriveSyncStatus("success", "");
   } catch (err) {
     console.error("Google Drive restore error:", err);
+    const cur = getDriveSyncStatus();
+    if (!cur || cur.state !== "expired") {
+      setDriveSyncStatus("error", err.message || "Google Drive se restore nahi ho saka.");
+    }
     showErpToast(err.message || "Google Drive se restore nahi ho saka (passphrase check karein).", "danger");
+  } finally {
+    erpDriveSyncInProgress = false;
+    updateDriveModalUi();
   }
 }
 
@@ -5311,7 +5498,7 @@ function disconnectGoogleDrive() {
     try { window.google.accounts.oauth2.revoke(erpDriveAccessToken, () => {}); } catch (e) {}
   }
   erpDriveAccessToken = "";
-  updateDriveModalUi();
+  setDriveSyncStatus("", "");
   showErpToast("Google Drive disconnected.", "info");
 }
 
@@ -7295,8 +7482,13 @@ function updateDemoModeButtons() {
   const isDemo = localStorage.getItem(ERP_DEMO_MODE_KEY) === "1";
   const loadBtn = $("dashLoadDemoBtn");
   const clearBtn = $("dashClearDemoBtn");
+  const banner = $("erpDemoBanner");
+  const pill = $("erpDemoPill");
   if (loadBtn) loadBtn.classList.toggle("hidden", isDemo);
   if (clearBtn) clearBtn.classList.toggle("hidden", !isDemo);
+  if (banner) banner.classList.toggle("hidden", !isDemo);
+  if (pill) pill.classList.toggle("hidden", !isDemo);
+  document.body.classList.toggle("erp-demo-active", isDemo);
 }
 
 function loadErpSampleData() {
