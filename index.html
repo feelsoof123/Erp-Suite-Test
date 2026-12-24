@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Executive Dashboard | Enterprise Business Document ERP Suite</title>
+<meta name="description" content="15-Module Offline-First Commercial Document, Inventory, Accounts, HR &amp; Production ERP Suite.">
+<meta name="author" content="Shaiekh Fielsouf Ansari (feelsoof123)">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Enterprise Business Document ERP Suite">
+<meta property="og:title" content="Executive Dashboard | Enterprise Business Document ERP Suite">
+<meta property="og:description" content="15-Module Offline-First Commercial Document, Inventory, Accounts, HR &amp; Production ERP Suite.">
+<meta property="og:url" content="https://feelsoof123.github.io/Erp-Suite-/index.html">
+<meta property="og:image" content="https://feelsoof123.github.io/Erp-Suite-/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Executive Dashboard | Enterprise Business Document ERP Suite">
+<meta name="twitter:description" content="15-Module Offline-First Commercial Document, Inventory, Accounts, HR &amp; Production ERP Suite.">
+<meta name="twitter:image" content="https://feelsoof123.github.io/Erp-Suite-/og-image.png">
+<link rel="icon" type="image/x-icon" href="./favicon.ico?v=3">
+<link rel="icon" type="image/png" sizes="64x64" href="./assets/icons/favicon.png?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23174a83'/%3E%3Cpath d='M28 24h44v14H28zm0 20h44v8H28zm0 15h28v8H28z' fill='%23ffffff'/%3E%3Ccircle cx='70' cy='67' r='14' fill='%23059669'/%3E%3Cpath d='M64 67l4 4 8-8' stroke='%23ffffff' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="./manifest.json">
+<link rel="stylesheet" href="assets/css/erp-style.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand-title">
+    <h2><a href="index.html">ERP Suite — Executive Hub</a></h2>
+    <span class="badge-pro">15 Modules · Free &amp; Offline</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <button type="button" onclick="openErpSettingsModal()" style="background:#1e293b;border:1px solid #334155;">⚙️ Settings</button>
+    <button type="button" onclick="showAbout()" style="background:#1e293b;border:1px solid #334155;">Admin / About</button>
+  </div>
+</header>
+
+<main class="dash-v2-wrap">
+  <div id="erpBackupReminderBanner" class="erp-backup-banner hidden" role="alert"></div>
+  <!-- Welcome Banner + Business Growth -->
+  <section class="dash-v2-banner">
+    <div class="dash-v2-banner-left">
+      <h1 id="dashWelcomeTitle">Welcome Back, Admin!</h1>
+      <p id="dashCompanyLabel">Grow your business with smart offline management tools.</p>
+      <div class="dash-v2-banner-actions">
+        <a href="pages/reports.html" class="dash-v2-cta">View Reports →</a>
+        <select id="dashPeriodSelect" class="dash-v2-select" title="Dashboard Timeframe">
+          <option value="7D">Last 7 Days</option>
+          <option value="30D">Last 30 Days</option>
+          <option value="THIS_MONTH">This Month</option>
+          <option value="3M" selected>Last 3 Months</option>
+          <option value="6M">Last 6 Months</option>
+          <option value="1Y">This Year (12M)</option>
+          <option value="ALL">All Time</option>
+        </select>
+        <button type="button" class="dash-qa-btn outline" onclick="exportErpBackupJson()">⬇ Export Backup</button>
+        <label class="dash-qa-btn outline" style="cursor:pointer;margin:0;">
+          ⬆ Restore Backup
+          <input type="file" id="erpBackupImportInput" accept=".json,application/json" style="display:none;" onchange="importErpBackupJson(this)">
+        </label>
+        <button type="button" class="dash-qa-btn outline" id="dashDriveSyncBtn" onclick="openGoogleDriveSyncModal()">☁️ Connect Google Drive</button>
+        <button type="button" class="dash-qa-btn outline" id="dashLoadDemoBtn" onclick="loadErpSampleData()">🧪 Load Sample Data</button>
+        <button type="button" class="dash-qa-btn outline hidden" id="dashClearDemoBtn" onclick="clearErpDemoData()">🧹 Clear Demo Data</button>
+      </div>
+    </div>
+    <div class="dash-growth-box">
+      <div>
+        <div class="dash-growth-label">📈 Business Growth</div>
+        <div class="dash-growth-num" id="dashGrowthPct">0.0%</div>
+        <div class="dash-growth-sub">vs last month</div>
+      </div>
+      <div class="dash-growth-bars" id="dashGrowthBars"></div>
+    </div>
+  </section>
+
+  <!-- 5 Live Financial & Operations KPI Cards -->
+  <section class="dash-kpi-v2-grid" id="execKpiGrid"></section>
+
+  <!-- Financial Analytics Chart + 15 Module Progress -->
+  <section class="dash-mid-grid">
+    <div class="dash-analytics-card">
+      <div class="dash-analytics-head">
+        <div>
+          <h3>📊 Financial Analytics</h3>
+        </div>
+        <div class="dash-analytics-legend">
+          <span><i class="dot" style="background:#38bdf8;"></i> Revenue</span>
+          <span><i class="dot" style="background:#f59e0b;"></i> Expenses</span>
+          <span><i class="dot" style="background:#34d399;"></i> Profit</span>
+        </div>
+        <div class="dash-range-pills">
+          <button type="button" data-dash-range="7D">7D</button>
+          <button type="button" data-dash-range="30D">30D</button>
+          <button type="button" data-dash-range="3M" class="active">3M</button>
+          <button type="button" data-dash-range="6M">6M</button>
+          <button type="button" data-dash-range="1Y">1Y</button>
+        </div>
+      </div>
+      <div class="dash-analytics-body">
+        <div id="dashFinancialChart"></div>
+        <div class="dash-analytics-side">
+          <div class="dash-an-stat">
+            <strong id="dashTotalRev">PKR 0</strong>
+            <span>Total Revenue</span>
+          </div>
+          <div class="dash-an-stat exp">
+            <strong id="dashTotalExp">PKR 0</strong>
+            <span>Total Expenses</span>
+          </div>
+          <div class="dash-an-stat prof">
+            <strong id="dashNetProfit">PKR 0</strong>
+            <span>Net Profit</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-panel-card">
+      <div class="dash-panel-head">
+        <h3>🧩 Module Progress</h3>
+        <a href="pages/archive.html" class="dash-view-link">View All →</a>
+      </div>
+      <div class="dash-mod-prog-grid" id="dashModuleProgress"></div>
+    </div>
+  </section>
+
+  <!-- Production Overview + Smart Alerts + Recent Activity -->
+  <section class="dash-bot-grid">
+    <div class="dash-panel-card">
+      <div class="dash-panel-head">
+        <h3>⚙️ Production Overview</h3>
+        <a href="pages/production.html" class="dash-view-link">View Details →</a>
+      </div>
+      <div id="dashProductionOverview"></div>
+    </div>
+
+    <div class="dash-panel-card">
+      <div class="dash-panel-head">
+        <h3>🔔 Smart Alerts <span class="dash-badge" id="dashAlertCountPill" style="margin-left:4px;">0</span></h3>
+        <button type="button" class="dash-view-link" style="border:0;cursor:pointer;width:auto;margin:0;" onclick="renderAlertsModal();document.getElementById('erpAlertsModal').classList.add('open');">View All →</button>
+      </div>
+      <div id="dashAlertsPreview"></div>
+    </div>
+
+    <div class="dash-panel-card">
+      <div class="dash-panel-head">
+        <h3>🕒 Recent Activity</h3>
+        <a href="pages/archive.html" class="dash-view-link">Archive →</a>
+      </div>
+      <div id="dashRecentDocs"></div>
+    </div>
+  </section>
+
+  <!-- Quick Actions + Offline Mode & Clock Footer -->
+  <section class="dash-footer-bar">
+    <div class="dash-qa-strip">
+      <h4>⚡ Quick Actions</h4>
+      <a href="pages/invoice.html" class="dash-qa-pill">🧾 New Invoice</a>
+      <a href="pages/inventory.html" class="dash-qa-pill">📦 Add Product</a>
+      <a href="pages/purchase-order.html" class="dash-qa-pill">🛒 New Purchase Order</a>
+      <a href="pages/reports.html" class="dash-qa-pill">📈 View Reports</a>
+      <a href="pages/archive.html" class="dash-qa-pill">🗄️ Document Archive</a>
+      <a href="pages/hr.html" class="dash-qa-pill">🧑‍💼 HR &amp; Payroll</a>
+      <button type="button" class="dash-qa-pill" onclick="exportErpBackupJson()">💾 Backup Data</button>
+    </div>
+    <div class="dash-status-strip">
+      <div class="dash-status-item">
+        <span style="font-size:20px;">🛡️</span>
+        <div id="dashOfflineStatus">
+          <strong>Offline Ready</strong>
+          <span>All data saved locally</span>
+        </div>
+      </div>
+      <div class="dash-status-item">
+        <span style="font-size:20px;">📅</span>
+        <div id="dashLiveClock">
+          <strong>Today</strong>
+          <span>--:--</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="aboutModal" class="modal-overlay hidden" onclick="if(event.target===this)hideAbout()">
+  <div class="modal-card dev-modal-shell">
+    <div class="developer-card">
+      <button type="button" class="dev-modal-close" onclick="hideAbout()" aria-label="Close">✕</button>
+      <div class="developer-top">
+        <div class="developer-avatar-wrap">
+          <div class="developer-avatar">
+            <img src="./assets/images/Developer.png" alt="Shaiekh Fielsouf Ansari" onerror="this.remove();this.parentNode.textContent='SA';">
+          </div>
+          <span class="developer-status-dot" title="Verified Developer">✓</span>
+        </div>
+        <div class="developer-badges">
+          <span class="developer-badge">ADMIN &amp; DEVELOPER</span>
+          <span class="developer-badge verified">✓ VERIFIED</span>
+        </div>
+        <h2>Shaiekh Fielsouf Ansari</h2>
+        <p>Creator, Owner &amp; Lead Developer · ERP Suite</p>
+        <div class="developer-stats">
+          <div class="developer-stat"><strong>15+</strong><span>Modules</span></div>
+          <div class="developer-stat"><strong>Offline</strong><span>PWA Ready</span></div>
+          <div class="developer-stat"><strong>Local</strong><span>Private Data</span></div>
+        </div>
+      </div>
+      <div class="developer-body">
+        <h3><span>📬</span> Contact &amp; Admin Info</h3>
+        <div class="developer-info-grid">
+          <div class="developer-info"><span>GitHub Profile</span><strong><a href="https://github.com/feelsoof123" target="_blank" rel="noopener noreferrer">github.com/feelsoof123</a></strong></div>
+          <div class="developer-info"><span>Contact Number 1</span><strong><a href="tel:+923331255512">0333-1255512</a></strong></div>
+          <div class="developer-info"><span>Contact Number 2</span><strong><a href="tel:+923111855512">0311-1855512</a></strong></div>
+          <div class="developer-info"><span>WhatsApp Support</span><strong><a href="https://wa.me/923111855512" target="_blank" rel="noopener noreferrer">0311-1855512</a></strong></div>
+          <div class="developer-info"><span>JazzCash Payment</span><strong>0300-0210419 <button type="button" class="developer-copy-btn" onclick="copyDevText('03000210419', this)">Copy</button></strong></div>
+        </div>
+        <div class="developer-quick-actions">
+          <a href="https://github.com/feelsoof123" target="_blank" rel="noopener noreferrer" class="dev-action-btn github">⭐ GitHub Profile</a>
+          <a href="https://wa.me/923111855512" target="_blank" rel="noopener noreferrer" class="dev-action-btn whatsapp">💬 WhatsApp</a>
+        </div>
+        <div class="developer-note">
+          <strong>Enterprise Business Document ERP Suite</strong> — 100% free, offline-first, privacy-respecting ERP system. All records stay safely in your browser (IndexedDB &amp; localStorage).
+        </div>
+        <div class="developer-copyright">© 2026 Shaiekh Fielsouf Ansari. All Rights Reserved.</div>
+        <button type="button" onclick="hideAbout()" class="back-button">Back to Dashboard</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>window.ACTIVE_MODULE = "dashboard";</script>
+<script src="assets/js/erp-core.js"></script>
+</body>
+</html>
